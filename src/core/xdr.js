@@ -1,7 +1,8 @@
 // Shared XDR layer. Day 1: decodeTx implemented with @stellar/stellar-sdk;
 // buildBatchClaimTx and describeTx are implemented on Day 2;
 // the other builders follow on Days 3-4.
-import { TransactionBuilder, FeeBumpTransaction, Networks, Account, Asset, Operation } from "@stellar/stellar-sdk";
+import { TransactionBuilder, FeeBumpTransaction, Networks, Account, Asset, Operation, StrKey } from "@stellar/stellar-sdk";
+import { recoveryChanges, signerTypeFromKey } from "./signercheck.js";
 import { isNetwork } from "./networks.js";
 import { NETWORKS } from "./networks.js";
 
@@ -60,7 +61,10 @@ export function decodeTx(xdr, network) {
   let tx = TransactionBuilder.fromXDR(xdr, passphrase);
   if (tx instanceof FeeBumpTransaction) tx = tx.innerTransaction;
   const tb = tx.timeBounds ? { minTime: String(tx.timeBounds.minTime), maxTime: String(tx.timeBounds.maxTime) } : null;
-  const pc = tx.preconditions || null;
+  // SDK 17.5 exposes v2 preconditions as tx.minAccountSequence etc.
+  const pc = tx.preconditions || (tx.minAccountSequence || tx.minAccountSequenceAge || tx.minAccountSequenceLedgerGap
+    ? { minSeqNumber: tx.minAccountSequence, minSeqAge: tx.minAccountSequenceAge ? String(tx.minAccountSequenceAge) : undefined, minSeqLedgerGap: tx.minAccountSequenceLedgerGap }
+    : null);
   return {
     network: net,
     source: tx.source,
@@ -79,7 +83,6 @@ export function decodeTx(xdr, network) {
   };
 }
 
-const later = (name, day) => () => { throw new Error("not implemented: " + name + " (" + day + ")"); };
 
 function resolveAccount(account, sequence) {
   if (!account) throw new Error("account is required");
@@ -194,8 +197,117 @@ export function buildPathPaymentTx({ network, account, sequence, mode, sourceAss
   b.setTimebounds(minTime, minTime + timeoutSec);
   return envelope(b.build(), network);
 }
-export function buildSetOptionsTx(args) { return later("buildSetOptionsTx", "Day 4")(args); }
-export function buildRecoveryTx(args) { return later("buildRecoveryTx", "Day 4")(args); }
+function byteValue(v, name) {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 255) throw new Error(name + " must be an integer from 0 to 255 (got " + v + ")");
+  return n;
+}
+
+const FLAG_BITS = { auth_required: 1, auth_revocable: 2, auth_immutable: 4, auth_clawback_enabled: 8 };
+
+function flagMask(flags) {
+  let m = 0;
+  for (const f of flags || []) {
+    if (typeof f === "number") { m |= f; continue; }
+    if (!(f in FLAG_BITS)) throw new Error("unknown account flag: " + f);
+    m |= FLAG_BITS[f];
+  }
+  return m;
+}
+
+function signerParam(key, weight, type) {
+  const t = type || signerTypeFromKey(key);
+  const w = byteValue(weight, "signer weight");
+  if (t === "ed25519_public_key") return { ed25519PublicKey: key, weight: w };
+  if (t === "sha256_hash") return { sha256Hash: StrKey.decodeSha256Hash(key), weight: w };
+  if (t === "preauth_tx") return { preAuthTx: StrKey.decodePreAuthTx(key), weight: w };
+  if (t === "ed25519_signed_payload") {
+    if (typeof StrKey.decodeSignedPayload === "function" && !String(key).startsWith("P:")) {
+      return { ed25519SignedPayload: StrKey.decodeSignedPayload(key), weight: w };
+    }
+    throw new Error("signed-payload signer keys cannot be rebuilt from " + key);
+  }
+  throw new Error("unsupported signer key: " + key);
+}
+
+/** Turn SignerCheck changes into setOptions operations (one signer per operation). */
+export function setOptionsOpsForChanges(changes) {
+  const ops = [];
+  let common = null;
+  const flush = () => { if (common && Object.keys(common).length) ops.push(common); common = null; };
+  for (const ch of changes || []) {
+    if (ch.type === "setSigner") {
+      flush();
+      ops.push({ signer: signerParam(ch.key, ch.weight, ch.signerType) });
+    } else if (ch.type === "setMasterWeight") {
+      common = common || {};
+      common.masterWeight = byteValue(ch.weight, "master weight");
+    } else if (ch.type === "setThresholds") {
+      common = common || {};
+      if (ch.low !== undefined && ch.low !== null) common.lowThreshold = byteValue(ch.low, "low threshold");
+      if (ch.med !== undefined && ch.med !== null) common.medThreshold = byteValue(ch.med, "medium threshold");
+      if (ch.high !== undefined && ch.high !== null) common.highThreshold = byteValue(ch.high, "high threshold");
+    } else if (ch.type === "setFlags") {
+      common = common || {};
+      common.setFlags = (common.setFlags || 0) | flagMask(ch.flags);
+    } else if (ch.type === "clearFlags") {
+      common = common || {};
+      common.clearFlags = (common.clearFlags || 0) | flagMask(ch.flags);
+    } else {
+      throw new Error("unknown change type: " + ch.type);
+    }
+  }
+  flush();
+  return ops;
+}
+
+/**
+ * Unsigned setOptions transaction for a SignerCheck proposal.
+ * changes: SignerCheck change list (see spec 8.4).
+ */
+export function buildSetOptionsTx({ network, account, sequence, changes, feeStroops = 100, timeoutSec = 180 }) {
+  if (!isNetwork(network)) throw new Error("unknown network: " + network);
+  const ops = setOptionsOpsForChanges(changes);
+  if (ops.length === 0) throw new Error("no signer, weight or threshold changes to build");
+  const source = resolveAccount(account, sequence);
+  const perOp = Math.max(100, Number(feeStroops) || 100);
+  const b = new TransactionBuilder(source, { fee: String(perOp), networkPassphrase: NETWORKS[network].passphrase });
+  for (const op of ops) b.addOperation(Operation.setOptions(op));
+  const minTime = Math.floor(Date.now() / 1000);
+  b.setTimebounds(minTime, minTime + timeoutSec);
+  return envelope(b.build(), network);
+}
+
+/**
+ * Unsigned pre-signed recovery envelope: restores savedState (master weight,
+ * thresholds, every saved signer weight, and removes signers that the proposed
+ * after-state adds). Preconditions: minSeqNum = currentSequence and
+ * seqNum = currentSequence + validityWindow, so it stays valid while
+ * minSeqNum <= account sequence < seqNum and cannot be replayed after use.
+ * No timebounds (it is stored offline until needed).
+ */
+export function buildRecoveryTx({ network, account, savedState, currentSequence, validityWindow = 1000000, fromState = null, feeStroops = 100 }) {
+  if (!isNetwork(network)) throw new Error("unknown network: " + network);
+  if (!savedState) throw new Error("savedState is required");
+  const seq = currentSequence !== undefined && currentSequence !== null ? currentSequence : (account && account.sequence);
+  if (seq === undefined || seq === null) throw new Error("currentSequence is required");
+  const window = BigInt(validityWindow);
+  if (window < 1n) throw new Error("validityWindow must be at least 1");
+  const accountId = (account && (account.accountId || account.account_id)) || savedState.accountId;
+  if (typeof accountId !== "string") throw new Error("account is required");
+  const cur = BigInt(seq);
+  const seqNum = cur + window;
+  // The builder uses source sequence + 1 as tx.seqNum.
+  const source = new Account(accountId, (seqNum - 1n).toString());
+  const changes = recoveryChanges(savedState, fromState);
+  const ops = setOptionsOpsForChanges(changes);
+  const b = new TransactionBuilder(source, { fee: String(Math.max(100, Number(feeStroops) || 100)), networkPassphrase: NETWORKS[network].passphrase });
+  for (const op of ops) b.addOperation(Operation.setOptions(op));
+  b.setMinAccountSequence(cur.toString());
+  b.setTimeout(0);
+  const env = envelope(b.build(), network);
+  return { ...env, minSeqNum: cur.toString(), seqNum: seqNum.toString(), changes };
+}
 
 function shortAsset(a) {
   if (!a) return "";
@@ -238,7 +350,12 @@ export function describeTx(xdr, network, extra = {}) {
   lines.push("> network: " + d.network + " · " + pass);
   lines.push("> source: " + d.source);
   lines.push("> sequence: " + d.sequence);
-  if (d.timebounds) {
+  if (d.preconditions && d.preconditions.minSeqNum) {
+    lines.push("> preconditions: minSeqNum " + d.preconditions.minSeqNum + " · seqNum " + d.sequence + " (valid while " + d.preconditions.minSeqNum + " <= account sequence < " + d.sequence + "; after use the account sequence becomes " + d.sequence + ")");
+  }
+  if (d.timebounds && Number(d.timebounds.maxTime) === 0 && Number(d.timebounds.minTime) === 0) {
+    lines.push("> timebounds: none (valid until used or until the account sequence reaches " + d.sequence + ")");
+  } else if (d.timebounds) {
     const span = Number(d.timebounds.maxTime) - Number(d.timebounds.minTime);
     const max = Number(d.timebounds.maxTime) > 0 ? new Date(Number(d.timebounds.maxTime) * 1000).toISOString() : "none";
     lines.push("> timebounds: min " + d.timebounds.minTime + " · max " + d.timebounds.maxTime + " (" + max + ") · window " + span + " s");
@@ -263,6 +380,20 @@ export function describeTx(xdr, network, extra = {}) {
       lines.push("   route: " + [shortAsset(f.sendAsset), ...hops.map(shortAsset), shortAsset(f.destAsset)].join(" -> ") + (hops.length ? "" : "  (direct)"));
       if (extra.guardNote) lines.push("   guard: " + extra.guardNote);
       return;
+    } else if (op.type === "setOptions") {
+      const parts = [];
+      if (f.signer) {
+        let sg = null;
+        try { sg = JSON.parse(f.signer); } catch { sg = null; }
+        if (sg) {
+          const key = sg.ed25519PublicKey || (sg.sha256Hash ? "hash(x)" : sg.preAuthTx ? "preauth tx" : sg.ed25519SignedPayload ? "signed payload" : "?");
+          parts.push("signer=" + key + " weight=" + sg.weight + (Number(sg.weight) === 0 ? " (removes signer)" : ""));
+        } else parts.push("signer=" + f.signer);
+      }
+      if (f.masterWeight !== undefined && f.masterWeight !== "") parts.push("masterWeight=" + f.masterWeight + (Number(f.masterWeight) === 0 ? " (disables master key)" : ""));
+      for (const k of ["lowThreshold", "medThreshold", "highThreshold"]) if (f[k] !== undefined && f[k] !== "") parts.push(k + "=" + f[k]);
+      for (const k of ["setFlags", "clearFlags", "homeDomain", "inflationDest"]) if (f[k] !== undefined && f[k] !== "") parts.push(k + "=" + f[k]);
+      line += "  " + parts.join("  ");
     } else {
       line += "  " + Object.entries(f).map(([k, v]) => k + "=" + v).join(" ");
     }
@@ -281,6 +412,7 @@ export function describeTx(xdr, network, extra = {}) {
     const codes = [...new Set(extra.plan.leftUnclaimed.map((x) => x.code))];
     lines.push("> left unclaimed (no reject operation exists): " + codes.join(", "));
   }
-  lines.push("> unsigned · re-check sequence and 180 s timebounds before signing");
+  if (d.preconditions && d.preconditions.minSeqNum) lines.push("> unsigned recovery envelope · current signers pre-sign it and store it offline · Kestrel never holds keys");
+  else lines.push("> unsigned · re-check sequence and 180 s timebounds before signing");
   return lines;
 }

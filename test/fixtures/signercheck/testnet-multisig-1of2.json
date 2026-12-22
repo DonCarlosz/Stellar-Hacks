@@ -1,0 +1,39 @@
+{
+  "network": "testnet",
+  "account": {
+    "id": "GBPRGPZBVFPPPLDUDLXPOIIL5R42UJZG7ELXBA2WXXCH5LNVD2KJDVZZ",
+    "account_id": "GBPRGPZBVFPPPLDUDLXPOIIL5R42UJZG7ELXBA2WXXCH5LNVD2KJDVZZ",
+    "sequence": "27426187978473473",
+    "sequence_ledger": 6385658,
+    "sequence_time": "1797951947",
+    "subentry_count": 1,
+    "last_modified_ledger": 6385658,
+    "last_modified_time": "2026-12-22T15:05:47Z",
+    "thresholds": {
+      "low_threshold": 1,
+      "med_threshold": 1,
+      "high_threshold": 1
+    },
+    "flags": {
+      "auth_required": false,
+      "auth_revocable": false,
+      "auth_immutable": false,
+      "auth_clawback_enabled": false
+    },
+    "signers": [
+      {
+        "weight": 1,
+        "key": "GBOXJBNZNTGUUZY55YDJDPYNJN7RGVTEISO6KFSSMWHIMDCS6RZJ5HX5",
+        "type": "ed25519_public_key"
+      },
+      {
+        "weight": 1,
+        "key": "GBPRGPZBVFPPPLDUDLXPOIIL5R42UJZG7ELXBA2WXXCH5LNVD2KJDVZZ",
+        "type": "ed25519_public_key"
+      }
+    ],
+    "num_sponsoring": 0,
+    "num_sponsored": 0,
+    "paging_token": "GBPRGPZBVFPPPLDUDLXPOIIL5R42UJZG7ELXBA2WXXCH5LNVD2KJDVZZ"
+  }
+}

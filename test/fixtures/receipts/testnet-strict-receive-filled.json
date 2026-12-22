@@ -1,0 +1,138 @@
+{
+  "network": "testnet",
+  "hash": "1b01e217047927b227cb453d460eb13d0ec661e5753ff64e0a112c42ca2b3de1",
+  "transaction": {
+    "id": "1b01e217047927b227cb453d460eb13d0ec661e5753ff64e0a112c42ca2b3de1",
+    "paging_token": "27426153618776064",
+    "successful": true,
+    "hash": "1b01e217047927b227cb453d460eb13d0ec661e5753ff64e0a112c42ca2b3de1",
+    "ledger": 6385649,
+    "created_at": "2026-12-22T15:05:02Z",
+    "source_account": "GBQARUOHFWIDI2R2MTMLHDW5LCLPCM6GB6IR7567ESZWJ2VRHWMDNYZ5",
+    "source_account_sequence": "27426149323767809",
+    "fee_account": "GBQARUOHFWIDI2R2MTMLHDW5LCLPCM6GB6IR7567ESZWJ2VRHWMDNYZ5",
+    "fee_charged": "200",
+    "max_fee": "2000",
+    "operation_count": 2,
+    "envelope_xdr": "AAAAAgAAAABgCNHHLZA0ajpk2LOO3ViW8TPGD5Ef998ks2TqsT2YNgAAB9AAYW/wAAAAAQAAAAEAAAAAAAAAAAAAAABrKpHWAAAAAAAAAAIAAAAAAAAABgAAAAFVU0RDAAAAAEI+fQXy7K+/7BkrIVo/G+lq7bjY5wJUq+NBPgIH3layf/////////8AAAAAAAAAAgAAAAAAAAACVAvkAAAAAABgCNHHLZA0ajpk2LOO3ViW8TPGD5Ef998ks2TqsT2YNgAAAAFVU0RDAAAAAEI+fQXy7K+/7BkrIVo/G+lq7bjY5wJUq+NBPgIH3layAAAAAAL68IAAAAAAAAAAAAAAAAGxPZg2AAAAQL4bYCJ8ctK+nsYegv8gr5Td/ZAJovyf/1H66Eh+9xlHqWukhTVFCLtRx94TNpvwKJc18uzfd8xooytliuv15g4=",
+    "result_xdr": "AAAAAAAAAMgAAAAAAAAAAgAAAAAAAAAGAAAAAAAAAAAAAAACAAAAAAAAAAEAAAACTNH23vuiN+7Lxf7+JZ+J68S17dSRFr61U2xANPxI1j8AAAABVVNEQwAAAABCPn0F8uyvv+wZKyFaPxvpau242OcCVKvjQT4CB95WsgAAAAAC+vCAAAAAAAAAAAABZcBiAAAAAGAI0cctkDRqOmTYs47dWJbxM8YPkR/33ySzZOqxPZg2AAAAAVVTREMAAAAAQj59BfLsr7/sGSshWj8b6WrtuNjnAlSr40E+AgfeVrIAAAAAAvrwgAAAAAA=",
+    "fee_meta_xdr": "AAAAAgAAAAMAYW/wAAAAAAAAAABgCNHHLZA0ajpk2LOO3ViW8TPGD5Ef998ks2TqsT2YNgAAABdIdugAAGFv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAEAYW/xAAAAAAAAAABgCNHHLZA0ajpk2LOO3ViW8TPGD5Ef998ks2TqsT2YNgAAABdIduc4AGFv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAA==",
+    "memo_type": "none",
+    "signatures": [
+      "vhtgInxy0r6exh6C/yCvlN39kAmi/J//UfroSH73GUepa6SFNUUIu1HH3hM2m/AolzXy7N93zGijK2WK6/XmDg=="
+    ],
+    "preconditions": {
+      "timebounds": {
+        "min_time": "0",
+        "max_time": "1797951958"
+      }
+    }
+  },
+  "operations": [
+    {
+      "id": "27426153618776065",
+      "paging_token": "27426153618776065",
+      "transaction_successful": true,
+      "source_account": "GBQARUOHFWIDI2R2MTMLHDW5LCLPCM6GB6IR7567ESZWJ2VRHWMDNYZ5",
+      "type": "change_trust",
+      "type_i": 6,
+      "created_at": "2026-12-22T15:05:02Z",
+      "transaction_hash": "1b01e217047927b227cb453d460eb13d0ec661e5753ff64e0a112c42ca2b3de1",
+      "asset_type": "credit_alphanum4",
+      "asset_code": "USDC",
+      "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "limit": "922337203685.4775807",
+      "trustee": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "trustor": "GBQARUOHFWIDI2R2MTMLHDW5LCLPCM6GB6IR7567ESZWJ2VRHWMDNYZ5"
+    },
+    {
+      "id": "27426153618776066",
+      "paging_token": "27426153618776066",
+      "transaction_successful": true,
+      "source_account": "GBQARUOHFWIDI2R2MTMLHDW5LCLPCM6GB6IR7567ESZWJ2VRHWMDNYZ5",
+      "type": "path_payment_strict_receive",
+      "type_i": 2,
+      "created_at": "2026-12-22T15:05:02Z",
+      "transaction_hash": "1b01e217047927b227cb453d460eb13d0ec661e5753ff64e0a112c42ca2b3de1",
+      "asset_type": "credit_alphanum4",
+      "asset_code": "USDC",
+      "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "from": "GBQARUOHFWIDI2R2MTMLHDW5LCLPCM6GB6IR7567ESZWJ2VRHWMDNYZ5",
+      "to": "GBQARUOHFWIDI2R2MTMLHDW5LCLPCM6GB6IR7567ESZWJ2VRHWMDNYZ5",
+      "amount": "5.0000000",
+      "path": [],
+      "source_amount": "2.3445602",
+      "source_max": "1000.0000000",
+      "source_asset_type": "native"
+    }
+  ],
+  "effects": [
+    {
+      "id": "0027426153618776065-0000000001",
+      "paging_token": "27426153618776065-1",
+      "account": "GBQARUOHFWIDI2R2MTMLHDW5LCLPCM6GB6IR7567ESZWJ2VRHWMDNYZ5",
+      "type": "trustline_created",
+      "type_i": 20,
+      "created_at": "2026-12-22T15:05:02Z",
+      "asset_type": "credit_alphanum4",
+      "asset_code": "USDC",
+      "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "limit": "922337203685.4775807"
+    },
+    {
+      "id": "0027426153618776066-0000000001",
+      "paging_token": "27426153618776066-1",
+      "account": "GBQARUOHFWIDI2R2MTMLHDW5LCLPCM6GB6IR7567ESZWJ2VRHWMDNYZ5",
+      "type": "account_credited",
+      "type_i": 2,
+      "created_at": "2026-12-22T15:05:02Z",
+      "asset_type": "credit_alphanum4",
+      "asset_code": "USDC",
+      "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "amount": "5.0000000"
+    },
+    {
+      "id": "0027426153618776066-0000000002",
+      "paging_token": "27426153618776066-2",
+      "account": "GBQARUOHFWIDI2R2MTMLHDW5LCLPCM6GB6IR7567ESZWJ2VRHWMDNYZ5",
+      "type": "account_debited",
+      "type_i": 3,
+      "created_at": "2026-12-22T15:05:02Z",
+      "asset_type": "native",
+      "amount": "2.3445602"
+    },
+    {
+      "id": "0027426153618776066-0000000003",
+      "paging_token": "27426153618776066-3",
+      "account": "GBQARUOHFWIDI2R2MTMLHDW5LCLPCM6GB6IR7567ESZWJ2VRHWMDNYZ5",
+      "type": "liquidity_pool_trade",
+      "type_i": 92,
+      "created_at": "2026-12-22T15:05:02Z",
+      "liquidity_pool": {
+        "id": "4cd1f6defba237eecbc5fefe259f89ebc4b5edd49116beb5536c4034fc48d63f",
+        "fee_bp": 30,
+        "type": "constant_product",
+        "total_trustlines": "75",
+        "total_shares": "76779856.4160930",
+        "reserves": [
+          {
+            "asset": "native",
+            "amount": "54072745.2687655"
+          },
+          {
+            "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+            "amount": "115662309.1510212"
+          }
+        ]
+      },
+      "sold": {
+        "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        "amount": "5.0000000"
+      },
+      "bought": {
+        "asset": "native",
+        "amount": "2.3445602"
+      }
+    }
+  ]
+}

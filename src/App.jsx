@@ -3,54 +3,8 @@ import TopBar from "./components/TopBar.jsx";
 import GuardTabs, { GUARDS } from "./components/GuardTabs.jsx";
 import ClaimBaitView from "./components/ClaimBaitView.jsx";
 import PathAuditView from "./components/PathAuditView.jsx";
-import { NETWORKS } from "./core/networks.js";
+import SignerCheckView from "./components/SignerCheckView.jsx";
 import { getHealth } from "./lib/api.js";
-
-function shortAccount(a) {
-  return a ? a.slice(0, 6) + "…" + a.slice(-6) : "no account";
-}
-
-function XdrStrip({ title }) {
-  return (
-    <div className="panel">
-      <div className="xdrwrap">
-        <div className="xdrhead"><span>XDR INSPECTOR · {title}</span><span>NOT BUILT</span></div>
-        <pre className="xdr"><span className="m"># Nothing built yet. The unsigned transaction will be shown here before signing.</span></pre>
-      </div>
-    </div>
-  );
-}
-
-function Context({ network, account }) {
-  return (
-    <dl className="kv">
-      <dt>Network</dt><dd>{network} · {NETWORKS[network].horizon}</dd>
-      <dt>Account</dt><dd>{account || "paste a G... account in the top bar"}</dd>
-    </dl>
-  );
-}
-
-function SignerCheckPanel({ network, account }) {
-  return (
-    <section id="view-signer" className="stack" role="tabpanel" aria-labelledby="tab-signer" data-panel="signer">
-      <div className="two">
-        <div className="panel rail">
-          <div className="phead"><h2>Current account state</h2><span className="meta">Read from /accounts/{"{id}"}</span></div>
-          <div className="pbody"><Context network={network} account={account} /></div>
-        </div>
-        <div className="panel rail blue">
-          <div className="phead"><h2>Proposed SetOptions</h2><span className="meta">Simulated before signing</span></div>
-          <div className="empty">SignerCheck arrives on Day 4. It will simulate signer, weight and threshold changes and block lockouts.</div>
-        </div>
-      </div>
-      <div className="panel rail">
-        <div className="phead"><h2>Permission matrix</h2><span className="meta">OK / NARROWED / LOCKOUT</span></div>
-        <div className="empty">Low, medium and high thresholds before and after the change.</div>
-      </div>
-      <XdrStrip title="UNSIGNED SETOPTIONS · PRE-SIGNED RECOVERY" />
-    </section>
-  );
-}
 
 export default function App() {
   const [network, setNetwork] = useState("mainnet");
@@ -85,7 +39,7 @@ export default function App() {
       <GuardTabs active={guard} onChange={setGuard} />
       {guard === "claim" && <ClaimBaitView network={network} account={account} />}
       {guard === "path" && <PathAuditView network={network} account={account} />}
-      {guard === "signer" && <SignerCheckPanel network={network} account={account} />}
+      {guard === "signer" && <SignerCheckView network={network} account={account} onUseAccount={setAccount} />}
       <footer className="foot">
         <span>{network.toUpperCase()} · {active ? active.n : ""}</span>
         <span>Kestrel never sees private keys; signing happens in your wallet.</span>

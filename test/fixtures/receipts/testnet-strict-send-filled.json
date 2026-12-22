@@ -1,0 +1,122 @@
+{
+  "network": "testnet",
+  "hash": "0b4011facc3845f83f125bd62925443d614d97e1e2f26e95ae0f59c215ea681e",
+  "transaction": {
+    "id": "0b4011facc3845f83f125bd62925443d614d97e1e2f26e95ae0f59c215ea681e",
+    "paging_token": "27426260992942080",
+    "successful": true,
+    "hash": "0b4011facc3845f83f125bd62925443d614d97e1e2f26e95ae0f59c215ea681e",
+    "ledger": 6385674,
+    "created_at": "2026-12-22T15:07:07Z",
+    "source_account": "GCIFH3YFYQ3NJC7GRMVZLQU6UF2G6ZRO4545GEWGMQRWKKO7LNOU32O4",
+    "source_account_sequence": "27425453539065860",
+    "fee_account": "GA3VMX46J3SOMI7BI6ED45OIUMQ3HUUIBAJUFN437S6YFAKJEA55LKGS",
+    "fee_charged": "200",
+    "max_fee": "20000",
+    "operation_count": 1,
+    "envelope_xdr": "AAAABQAAAAA3Vl+eTuTmI+FHiD51yKMhs9KICBNCt5v8vYKBSSA71QAAAAAAAE4gAAAAAgAAAACQU+8FxDbUi+aLK5XCnqF0b2Yu53nTEsZkI2Up31tdTQAAA+gAYW9OAAAABAAAAAEAAAAAAAAAAAAAAABrKpJTAAAAAAAAAAEAAAAAAAAADQAAAAFVU0RDAAAAALIt1oGPZJkGYura4Il+xch3RfVu22xPjJBmlOu1wzV/AAAAAGs5CSAAAAAAkFPvBcQ21IvmiyuVwp6hdG9mLud50xLGZCNlKd9bXU0AAAAAAAAAAACYloAAAAAAAAAAAAAAAAHfW11NAAAAQMUZC74VkBdtmmgGBq/rRBjMUX+2FNuY6aTCw6EaJmtVqupPRVVc45PnEIkQw/vqHacfiAovOai0sTn045Vd+g0AAAAAAAAAAUkgO9UAAABA4mtfQsGVmEzsdT7oix6T/yVR/fmfMfEjiQ2/D7qxJ6K7MtBD99zEzgzQoMxRahZ/VU8KKRvSIX2ixxINQZ1MCQ==",
+    "result_xdr": "AAAAAAAAAMgAAAABVeBDyiGikW5fcG63gV2RpH2+ki/bLIvvNaCdOrz5R0cAAAAAAAAAAAAAAAAAAAABAAAAAAAAAA0AAAAAAAAAAQAAAAEAAAAAEejMcSnahOqQg2XD8OsmkxGCeTkx0HXSXrD91OMMvtoAAAAAAA84sgAAAAAAAAABqr8nXgAAAAFVU0RDAAAAALIt1oGPZJkGYura4Il+xch3RfVu22xPjJBmlOu1wzV/AAAAAGs5CSAAAAAAkFPvBcQ21IvmiyuVwp6hdG9mLud50xLGZCNlKd9bXU0AAAAAAAAAAaq/J14AAAAAAAAAAA==",
+    "fee_meta_xdr": "AAAAAgAAAAMAYXAJAAAAAAAAAAA3Vl+eTuTmI+FHiD51yKMhs9KICBNCt5v8vYKBSSA71QAAABdHLeDyAFnIMwAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAEAYXAKAAAAAAAAAAA3Vl+eTuTmI+FHiD51yKMhs9KICBNCt5v8vYKBSSA71QAAABdHLeAqAFnIMwAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAA==",
+    "memo_type": "none",
+    "signatures": [
+      "4mtfQsGVmEzsdT7oix6T/yVR/fmfMfEjiQ2/D7qxJ6K7MtBD99zEzgzQoMxRahZ/VU8KKRvSIX2ixxINQZ1MCQ=="
+    ],
+    "preconditions": {
+      "timebounds": {
+        "min_time": "0",
+        "max_time": "1797952083"
+      }
+    },
+    "fee_bump_transaction": {
+      "hash": "0b4011facc3845f83f125bd62925443d614d97e1e2f26e95ae0f59c215ea681e",
+      "signatures": [
+        "4mtfQsGVmEzsdT7oix6T/yVR/fmfMfEjiQ2/D7qxJ6K7MtBD99zEzgzQoMxRahZ/VU8KKRvSIX2ixxINQZ1MCQ=="
+      ]
+    },
+    "inner_transaction": {
+      "hash": "55e043ca21a2916e5f706eb7815d91a47dbe922fdb2c8bef35a09d3abcf94747",
+      "signatures": [
+        "xRkLvhWQF22aaAYGr+tEGMxRf7YU25jppMLDoRoma1Wq6k9FVVzjk+cQiRDD++odpx+ICi85qLSxOfTjlV36DQ=="
+      ],
+      "max_fee": "1000"
+    }
+  },
+  "operations": [
+    {
+      "id": "27426260992942081",
+      "paging_token": "27426260992942081",
+      "transaction_successful": true,
+      "source_account": "GCIFH3YFYQ3NJC7GRMVZLQU6UF2G6ZRO4545GEWGMQRWKKO7LNOU32O4",
+      "type": "path_payment_strict_send",
+      "type_i": 13,
+      "created_at": "2026-12-22T15:07:07Z",
+      "transaction_hash": "0b4011facc3845f83f125bd62925443d614d97e1e2f26e95ae0f59c215ea681e",
+      "asset_type": "native",
+      "from": "GCIFH3YFYQ3NJC7GRMVZLQU6UF2G6ZRO4545GEWGMQRWKKO7LNOU32O4",
+      "to": "GCIFH3YFYQ3NJC7GRMVZLQU6UF2G6ZRO4545GEWGMQRWKKO7LNOU32O4",
+      "amount": "715.9621470",
+      "path": [],
+      "source_amount": "179.8900000",
+      "destination_min": "1.0000000",
+      "source_asset_type": "credit_alphanum4",
+      "source_asset_code": "USDC",
+      "source_asset_issuer": "GCZC3VUBR5SJSBTC5LNOBCL6YXEHORPVN3NWYT4MSBTJJ25VYM2X66YU"
+    }
+  ],
+  "effects": [
+    {
+      "id": "0027426260992942081-0000000001",
+      "paging_token": "27426260992942081-1",
+      "account": "GCIFH3YFYQ3NJC7GRMVZLQU6UF2G6ZRO4545GEWGMQRWKKO7LNOU32O4",
+      "type": "account_credited",
+      "type_i": 2,
+      "created_at": "2026-12-22T15:07:07Z",
+      "asset_type": "native",
+      "amount": "715.9621470"
+    },
+    {
+      "id": "0027426260992942081-0000000002",
+      "paging_token": "27426260992942081-2",
+      "account": "GCIFH3YFYQ3NJC7GRMVZLQU6UF2G6ZRO4545GEWGMQRWKKO7LNOU32O4",
+      "type": "account_debited",
+      "type_i": 3,
+      "created_at": "2026-12-22T15:07:07Z",
+      "asset_type": "credit_alphanum4",
+      "asset_code": "USDC",
+      "asset_issuer": "GCZC3VUBR5SJSBTC5LNOBCL6YXEHORPVN3NWYT4MSBTJJ25VYM2X66YU",
+      "amount": "179.8900000"
+    },
+    {
+      "id": "0027426260992942081-0000000003",
+      "paging_token": "27426260992942081-3",
+      "account": "GCIFH3YFYQ3NJC7GRMVZLQU6UF2G6ZRO4545GEWGMQRWKKO7LNOU32O4",
+      "type": "trade",
+      "type_i": 33,
+      "created_at": "2026-12-22T15:07:07Z",
+      "seller": "GAI6RTDRFHNIJ2UQQNS4H4HLE2JRDATZHEY5A5OSL2YP3VHDBS7NV774",
+      "offer_id": "997554",
+      "sold_amount": "179.8900000",
+      "sold_asset_type": "credit_alphanum4",
+      "sold_asset_code": "USDC",
+      "sold_asset_issuer": "GCZC3VUBR5SJSBTC5LNOBCL6YXEHORPVN3NWYT4MSBTJJ25VYM2X66YU",
+      "bought_amount": "715.9621470",
+      "bought_asset_type": "native"
+    },
+    {
+      "id": "0027426260992942081-0000000004",
+      "paging_token": "27426260992942081-4",
+      "account": "GAI6RTDRFHNIJ2UQQNS4H4HLE2JRDATZHEY5A5OSL2YP3VHDBS7NV774",
+      "type": "trade",
+      "type_i": 33,
+      "created_at": "2026-12-22T15:07:07Z",
+      "seller": "GCIFH3YFYQ3NJC7GRMVZLQU6UF2G6ZRO4545GEWGMQRWKKO7LNOU32O4",
+      "offer_id": "997554",
+      "sold_amount": "715.9621470",
+      "sold_asset_type": "native",
+      "bought_amount": "179.8900000",
+      "bought_asset_type": "credit_alphanum4",
+      "bought_asset_code": "USDC",
+      "bought_asset_issuer": "GCZC3VUBR5SJSBTC5LNOBCL6YXEHORPVN3NWYT4MSBTJJ25VYM2X66YU"
+    }
+  ]
+}

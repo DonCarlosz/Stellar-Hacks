@@ -1,6 +1,7 @@
+import { xdr } from "@stellar/stellar-sdk";
 // PathAudit engine (pure): route evaluation, guards, protective limits.
 // Day 3: evaluateRoutes, applyLimit, depth walks and venue quotes.
-// Receipts (reconcileReceipt) are completed on Day 4.
+// Day 4: reconcileReceipt (quoted vs actual fill from operations and effects).
 // No fetch, no DOM, no Date.now(). All math is BigInt stroops.
 
 const STROOP = 10000000n;
@@ -469,8 +470,181 @@ function describeRejected(thin, absurd) {
   return parts.length ? parts.join("; ") + "." : "";
 }
 
-/** Implemented on Day 4. */
+// ---------- receipts ----------
+
+function opAsset(op, prefix) {
+  const t = op[prefix + "asset_type"];
+  if (!t || t === "native") return { code: "XLM", issuer: null };
+  return { code: op[prefix + "asset_code"], issuer: op[prefix + "asset_issuer"] };
+}
+
+function effectAssetKey(e) {
+  if (!e.asset_type || e.asset_type === "native") return "native";
+  if (e.asset_type === "liquidity_pool_shares") return "pool:" + (e.liquidity_pool_id || "");
+  return e.asset_code + ":" + e.asset_issuer;
+}
+
+function labelAsset(a) {
+  const n = normalizeAsset(a);
+  if (!n) return "?";
+  return n.issuer ? n.code : "XLM";
+}
+
+function safeStroops(v) {
+  try { return toStroops(String(v)); } catch { return null; }
+}
+
+/** Collect operation / transaction result codes from a result_xdr or a codes object. */
+export function resultCodesOf(input) {
+  const codes = [];
+  if (input.resultCodes) {
+    const rc = input.resultCodes;
+    if (rc.transaction) codes.push(String(rc.transaction));
+    for (const c of rc.operations || []) codes.push(String(c));
+  }
+  if (input.resultXdr) {
+    try {
+      const r = xdr.TransactionResult.fromXDR(String(input.resultXdr), "base64");
+      const text = JSON.stringify(r.result, (k, v) => (typeof v === "bigint" ? v.toString() : v));
+      for (const m of text.matchAll(/"(?:type)":"([A-Za-z_]+)"/g)) codes.push(m[1]);
+      for (const m of text.matchAll(/"path_payment_strict_(?:send|receive)":"([a-z_]+)"/g)) codes.push(m[1]);
+    } catch {
+      /* unreadable result xdr: fall back to FAILED */
+    }
+  }
+  return codes;
+}
+
+function roundBps(numer, denom) {
+  // numer/denom * 10000, rounded half away from zero
+  const scaled = numer * 10000n;
+  const neg = (scaled < 0n) !== (denom < 0n);
+  const a = scaled < 0n ? -scaled : scaled;
+  const d = denom < 0n ? -denom : denom;
+  const q = (a * 2n + d) / (2n * d);
+  return Number(neg ? -q : q);
+}
+
+/**
+ * Reconcile a submitted path payment against the audited quote.
+ * input: { network, mode?, hash, quoted?, operations, effects, successful?,
+ *          transaction?, resultXdr?, resultCodes? }
+ * mode is inferred from the path payment operation when omitted.
+ * quoted defaults to the quote implied by nothing; when missing, the
+ * protective limit in the operation (destMin / sendMax) is NOT used as quote,
+ * and deltaBps stays null.
+ */
 export function reconcileReceipt(input) {
-  void input;
-  throw new Error("not implemented: reconcileReceipt (Day 4)");
+  if (!input) throw new Error("input is required");
+  const ops = Array.isArray(input.operations) ? input.operations : [];
+  const effects = Array.isArray(input.effects) ? input.effects : [];
+  const tx = input.transaction || null;
+  const pp = ops.filter((o) => o && (o.type === "path_payment_strict_send" || o.type === "path_payment_strict_receive"));
+  const successful = input.successful !== undefined ? Boolean(input.successful)
+    : tx && tx.successful !== undefined ? Boolean(tx.successful)
+    : ops.length ? ops.every((o) => o.transaction_successful !== false) : false;
+  const codes = resultCodesOf({ resultXdr: input.resultXdr || (tx && tx.result_xdr), resultCodes: input.resultCodes });
+
+  const base = {
+    network: input.network,
+    hash: input.hash || (tx && tx.hash) || (ops[0] && ops[0].transaction_hash) || null,
+    feePaid: tx && tx.fee_charged !== undefined ? String(tx.fee_charged) : null,
+    timestamp: (tx && tx.created_at) || (ops[0] && ops[0].created_at) || null,
+    resultCodes: codes,
+  };
+  if (input.n !== undefined) base.n = input.n;
+
+  if (pp.length === 0) {
+    return {
+      ...base,
+      mode: input.mode || null,
+      route: "",
+      quoted: input.quoted !== undefined && input.quoted !== null ? String(input.quoted) : null,
+      actual: null,
+      deltaBps: null,
+      status: "NOT_PATH_PAYMENT",
+      crossCheckOk: false,
+      error: "This transaction has no path payment operation",
+    };
+  }
+
+  // Use the last path payment in the transaction (the swap itself).
+  const op = pp[pp.length - 1];
+  const opMode = op.type === "path_payment_strict_send" ? "send" : "receive";
+  const mode = input.mode === "send" || input.mode === "receive" ? input.mode : opMode;
+  const srcAsset = opAsset(op, "source_");
+  const dstAsset = opAsset(op, "");
+  const route = [labelAsset(srcAsset), ...(op.path || []).map(labelAsset), labelAsset(dstAsset)].join(" -> ");
+  const size = mode === "send" ? op.source_amount : op.amount;
+  const limit = mode === "send" ? op.destination_min : op.source_max;
+
+  let quoted = null;
+  if (input.quoted !== undefined && input.quoted !== null && String(input.quoted).trim() !== "") {
+    const q = safeStroops(input.quoted);
+    if (q === null || q <= 0n) throw new Error("quoted must be a positive amount");
+    quoted = fromStroops(q);
+  }
+
+  let actual = null;
+  let status;
+  let crossCheckOk;
+  const notes = [];
+  if (!successful) {
+    const limitTrip = codes.some((c) => /under_?dest_?min|over_?send_?max/i.test(c));
+    status = limitTrip ? "FAILED_LIMIT" : "FAILED";
+    // A failed transaction applies nothing, so no balance effects must exist.
+    const moved = effects.filter((e) => e.type === "account_credited" || e.type === "account_debited");
+    crossCheckOk = moved.length === 0;
+    if (!crossCheckOk) notes.push("Transaction failed but balance effects were returned");
+    if (status === "FAILED_LIMIT") notes.push("The protective " + (mode === "send" ? "destMin" : "sendMax") + " " + (limit ?? "?") + " tripped: the fill would have been worse than allowed, so nothing was swapped.");
+  } else {
+    status = "FILLED";
+    const actualStr = mode === "send" ? op.amount : op.source_amount;
+    const a = safeStroops(actualStr);
+    actual = a === null ? null : fromStroops(a);
+    // Cross-check with effects: strict-send -> destination credited; strict-receive -> source debited.
+    let sum = 0n;
+    let found = false;
+    for (const e of effects) {
+      if (mode === "send") {
+        if (e.type === "account_credited" && e.account === op.to && effectAssetKey(e) === assetKey(dstAsset)) {
+          sum += safeStroops(e.amount) ?? 0n; found = true;
+        }
+      } else if (e.type === "account_debited" && e.account === op.from && effectAssetKey(e) === assetKey(srcAsset)) {
+        sum += safeStroops(e.amount) ?? 0n; found = true;
+      }
+    }
+    crossCheckOk = found && a !== null && sum === a;
+    if (!crossCheckOk) notes.push("Operation result " + (actual ?? "?") + " does not agree with " + (mode === "send" ? "account_credited" : "account_debited") + " effects (" + (found ? fromStroops(sum) : "none") + ")");
+  }
+
+  let deltaBps = null;
+  if (status === "FILLED" && quoted !== null && actual !== null) {
+    const q = toStroops(quoted);
+    const a = toStroops(actual);
+    // strict-send: (actual - quoted) / quoted; strict-receive: sign flipped. Negative = worse than quoted.
+    deltaBps = mode === "send" ? roundBps(a - q, q) : roundBps(q - a, q);
+  }
+
+  return {
+    ...base,
+    mode,
+    opMode,
+    route,
+    path: (op.path || []).map((h) => normalizeAsset(h)),
+    sourceAsset: srcAsset,
+    destinationAsset: dstAsset,
+    sourceAccount: op.from,
+    destinationAccount: op.to,
+    size: size !== undefined ? String(size) : null,
+    limit: limit !== undefined ? String(limit) : null,
+    sentAmount: op.source_amount !== undefined ? String(op.source_amount) : null,
+    receivedAmount: op.amount !== undefined ? String(op.amount) : null,
+    quoted,
+    actual,
+    deltaBps,
+    status,
+    crossCheckOk,
+    notes,
+  };
 }

@@ -110,6 +110,22 @@ export async function getFeeStats(network) {
   return getJson(network, "/fee_stats");
 }
 
+/** Transaction record (successful, fee_charged, created_at, result_xdr) or null when not found. */
+export async function getTransaction(network, hash) {
+  return getJson(network, `/transactions/${encodeURIComponent(hash)}`);
+}
+
+/** Everything needed to reconcile a receipt: transaction, operations, effects. */
+export async function getTransactionDetails(network, hash) {
+  const transaction = await getTransaction(network, hash);
+  if (!transaction) return null;
+  const [operations, effects] = await Promise.all([
+    getTransactionOps(network, hash),
+    getTransactionEffects(network, hash),
+  ]);
+  return { transaction, operations, effects };
+}
+
 export async function getTransactionOps(network, hash) {
   return allRecords(network, `/transactions/${encodeURIComponent(hash)}/operations`, { limit: 200 });
 }

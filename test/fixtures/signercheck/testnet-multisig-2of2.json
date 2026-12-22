@@ -1,0 +1,39 @@
+{
+  "network": "testnet",
+  "account": {
+    "id": "GDZRAFTMXZMFCGNL2HTWMZZFLPMQDXFRV4RNSQLJNBCLP3XMJAGU2IYT",
+    "account_id": "GDZRAFTMXZMFCGNL2HTWMZZFLPMQDXFRV4RNSQLJNBCLP3XMJAGU2IYT",
+    "sequence": "27426196568408065",
+    "sequence_ledger": 6385660,
+    "sequence_time": "1797951957",
+    "subentry_count": 1,
+    "last_modified_ledger": 6385660,
+    "last_modified_time": "2026-12-22T15:05:57Z",
+    "thresholds": {
+      "low_threshold": 2,
+      "med_threshold": 2,
+      "high_threshold": 2
+    },
+    "flags": {
+      "auth_required": false,
+      "auth_revocable": false,
+      "auth_immutable": false,
+      "auth_clawback_enabled": false
+    },
+    "signers": [
+      {
+        "weight": 1,
+        "key": "GADYF2SCYMJHNY6PFHNQI2WYUDLBWONPJIYFSIFO7H3DNVYPOHPR3A6U",
+        "type": "ed25519_public_key"
+      },
+      {
+        "weight": 1,
+        "key": "GDZRAFTMXZMFCGNL2HTWMZZFLPMQDXFRV4RNSQLJNBCLP3XMJAGU2IYT",
+        "type": "ed25519_public_key"
+      }
+    ],
+    "num_sponsoring": 0,
+    "num_sponsored": 0,
+    "paging_token": "GDZRAFTMXZMFCGNL2HTWMZZFLPMQDXFRV4RNSQLJNBCLP3XMJAGU2IYT"
+  }
+}

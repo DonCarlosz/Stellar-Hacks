@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Verdict from "./Verdict.jsx";
 import XdrInspector from "./XdrInspector.jsx";
 import { scanPathAudit, defaultPair, validateAsset, validateAmount, normalizeAmount, isNativeAsset } from "../lib/pathauditScan.js";
-import { applyLimit } from "../core/pathaudit.js";
+import { applyLimit, reconcileReceipt } from "../core/pathaudit.js";
 import { buildPathPaymentTx } from "../core/xdr.js";
-import { getAccount, horizonUrl } from "../core/horizon.js";
+import { getAccount, getTransactionDetails, horizonUrl } from "../core/horizon.js";
+import ReceiptTable from "./ReceiptTable.jsx";
+import { loadReceipts, addReceipt, clearReceipts, numberedReceipts } from "../lib/receipts.js";
 
 const PRESETS = { send: ["100", "3000", "10000"], receive: ["10", "300", "1000"] };
 
@@ -68,6 +70,12 @@ export default function PathAuditView({ network, account }) {
   const [buildError, setBuildError] = useState(null);
   const [building, setBuilding] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [receipts, setReceipts] = useState(() => numberedReceipts(loadReceipts(network)));
+  const [rcptHash, setRcptHash] = useState("");
+  const [rcptQuoted, setRcptQuoted] = useState("");
+  const [rcptQuotedTouched, setRcptQuotedTouched] = useState(false);
+  const [rcptBusy, setRcptBusy] = useState(false);
+  const [rcptMsg, setRcptMsg] = useState(null);
   const runRef = useRef(0);
   const netRef = useRef(network);
 
@@ -126,6 +134,59 @@ export default function PathAuditView({ network, account }) {
   let limit = null;
   try { limit = quoted ? applyLimit(quoted, mode, tolBps) : null; } catch { limit = null; }
   const limitName = mode === "send" ? "destMin" : "sendMax";
+
+  // Receipts are kept per network.
+  useEffect(() => {
+    setReceipts(numberedReceipts(loadReceipts(network)));
+    setRcptMsg(null);
+  }, [network]);
+
+  // Prefill the quoted field with the current audited quote until the user edits it.
+  useEffect(() => {
+    if (!rcptQuotedTouched) setRcptQuoted(quoted || "");
+  }, [quoted, rcptQuotedTouched]);
+
+  async function reconcile() {
+    const hash = rcptHash.trim().toLowerCase();
+    setRcptMsg(null);
+    if (!/^[0-9a-f]{64}$/.test(hash)) {
+      setRcptMsg({ level: "bad", text: "Enter a 64-character transaction hash (hex)." });
+      return;
+    }
+    const q = rcptQuoted.trim();
+    if (q && !/^\d+(\.\d{1,7})?$/.test(q)) {
+      setRcptMsg({ level: "bad", text: "Quoted amount must be a positive number with up to 7 decimals." });
+      return;
+    }
+    setRcptBusy(true);
+    try {
+      const details = await getTransactionDetails(network, hash);
+      if (!details) {
+        setRcptMsg({ level: "bad", text: "Transaction " + hash.slice(0, 8) + "… not found on " + network + ". Check the hash and the network switch." });
+        return;
+      }
+      const receipt = reconcileReceipt({
+        network,
+        hash,
+        quoted: q || null,
+        operations: details.operations,
+        effects: details.effects,
+        successful: details.transaction.successful,
+        transaction: details.transaction,
+      });
+      if (receipt.status === "NOT_PATH_PAYMENT") {
+        setRcptMsg({ level: "bad", text: "Transaction " + hash.slice(0, 8) + "… has no path payment operation, so there is no swap fill to reconcile." });
+        return;
+      }
+      setReceipts(addReceipt(network, { ...receipt, quotedSource: q ? (rcptQuotedTouched ? "entered" : "audited quote") : null }));
+      const delta = receipt.deltaBps === null ? "delta n/a" : "delta " + (receipt.deltaBps > 0 ? "+" : "") + receipt.deltaBps + " bps";
+      setRcptMsg({ level: receipt.status === "FILLED" ? "ok" : "warn", text: "Recorded " + receipt.status + " receipt for " + hash.slice(0, 8) + "…: quoted " + (receipt.quoted ?? "n/a") + ", actual " + (receipt.actual ?? "none (failed)") + ", " + delta + "." });
+    } catch (err) {
+      setRcptMsg({ level: "bad", text: "Could not reconcile: " + (err && err.message ? err.message : "unknown error") });
+    } finally {
+      setRcptBusy(false);
+    }
+  }
 
   const acct = scan.status === "ok" ? scan : null;
   const destMissing = !!(acct && acct.accountStatus === "ok" && acct.destinationTrustline && !acct.destinationTrustline.exists);
@@ -307,7 +368,7 @@ export default function PathAuditView({ network, account }) {
               <label className="switch"><input type="checkbox" id="addTrust" checked={addTrust} onChange={(e) => { setAddTrust(e.target.checked); setBuilt(null); }} /> Add changeTrust to open the {dstCode} trustline (+0.5 XLM reserve)</label>
             ) : null}
             <button type="button" className="btn" id="buildSwap" onClick={build} disabled={!canBuild}>{building ? "Building…" : "Build swap XDR"}</button>
-            <button type="button" className="btn ghost" id="execSwap" disabled title="Signing and receipts arrive on Days 4-5">Execute &amp; record audit receipt</button>
+            <button type="button" className="btn ghost" id="execSwap" disabled title="Signing and submitting from the browser arrive on Day 5; reconcile a submitted hash below">Execute &amp; record audit receipt</button>
           </div>
         </div>
         {scan.status === "ok" && blockers.length > 0 ? (
@@ -321,7 +382,29 @@ export default function PathAuditView({ network, account }) {
 
       <div className="panel rail">
         <div className="phead"><h2>Quoted vs. actual fill receipts</h2><span className="meta">Reconciled from transaction operations and effects</span></div>
-        <div className="empty">Receipts arrive on Day 4.</div>
+        <div className="pbody rcptbar">
+          <div className="controls">
+            <div className="field grow">
+              <label className="lbl" htmlFor="rcptHash">Reconcile tx hash</label>
+              <input id="rcptHash" className="hash-input" placeholder="64-character transaction hash of a submitted path payment" spellCheck={false} autoComplete="off"
+                value={rcptHash} onChange={(e) => setRcptHash(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") reconcile(); }} />
+            </div>
+            <div className="field">
+              <label className="lbl" htmlFor="rcptQuoted">Quoted {mode === "send" ? "destination" : "source"} amount</label>
+              <input id="rcptQuoted" className="tol-input wide" placeholder="audited quote" autoComplete="off" value={rcptQuoted}
+                onChange={(e) => { setRcptQuoted(e.target.value); setRcptQuotedTouched(true); }} />
+            </div>
+            <div className="field"><span className="lbl">&nbsp;</span>
+              <div className="actions">
+                <button type="button" className="btn" id="reconcileBtn" onClick={reconcile} disabled={rcptBusy}>{rcptBusy ? "Reconciling…" : "Reconcile tx hash"}</button>
+                <button type="button" className="btn ghost" id="clearRcpt" onClick={() => { clearReceipts(network); setReceipts([]); setRcptMsg(null); }} disabled={receipts.length === 0}>Clear receipts</button>
+              </div>
+            </div>
+          </div>
+          <div className="note">Actual fill comes from the transaction's path payment operation and is cross-checked with account_credited / account_debited effects. Delta = (actual − quoted) / quoted in bps for strict-send, sign flipped for strict-receive, so negative means worse than quoted. The quoted field is prefilled with the current audited quote. Receipts are stored in this browser per network.</div>
+          {rcptMsg ? <div className={"msg " + rcptMsg.level} data-receipt-msg={rcptMsg.level} role="status">{rcptMsg.text}</div> : null}
+        </div>
+        <ReceiptTable receipts={receipts} network={network} />
       </div>
 
       <XdrInspector title="UNSIGNED PATH PAYMENT" built={built} emptyHint={audit && !audit.best ? "> no executable route at this size\n> building and signing disabled" : "> audit a route, then build the swap XDR"} />

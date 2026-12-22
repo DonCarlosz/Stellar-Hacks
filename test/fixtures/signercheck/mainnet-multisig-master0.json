@@ -1,0 +1,51 @@
+{
+  "network": "mainnet",
+  "account": {
+    "id": "GB6M33KMMTBPJWIADNVGJWOVOITQQBDUQFJLVF6V4KUSOWWNGMOXEDVX",
+    "account_id": "GB6M33KMMTBPJWIADNVGJWOVOITQQBDUQFJLVF6V4KUSOWWNGMOXEDVX",
+    "sequence": "284035318384951296",
+    "subentry_count": 5,
+    "last_modified_ledger": 66132126,
+    "last_modified_time": "2026-12-22T15:07:10Z",
+    "thresholds": {
+      "low_threshold": 20,
+      "med_threshold": 20,
+      "high_threshold": 20
+    },
+    "flags": {
+      "auth_required": false,
+      "auth_revocable": false,
+      "auth_immutable": false,
+      "auth_clawback_enabled": false
+    },
+    "signers": [
+      {
+        "weight": 10,
+        "key": "GA2GNZF7ABYUBWEXAM6XES6URPHJ7XYXCB7OSEG6B4HIUZZYJ4CXEK6C",
+        "type": "ed25519_public_key",
+        "sponsor": "GDCRHKL7CHHKDMBIPSQVJE4QGNLODA3ATTX3JMCEFB5AQBJ3PMU6SWRQ"
+      },
+      {
+        "weight": 20,
+        "key": "GA3UXH26TKMA2TJY2PIFXF7SDA2A3CCRFUAVOJKKTCJZUMX5ICH7NIRS",
+        "type": "ed25519_public_key",
+        "sponsor": "GDCRHKL7CHHKDMBIPSQVJE4QGNLODA3ATTX3JMCEFB5AQBJ3PMU6SWRQ"
+      },
+      {
+        "weight": 10,
+        "key": "GASJKOU7K4WASDH53W6PLXYAZPIFGIK6XSMIMYWK3XNQRICATUDFCM5P",
+        "type": "ed25519_public_key",
+        "sponsor": "GDCRHKL7CHHKDMBIPSQVJE4QGNLODA3ATTX3JMCEFB5AQBJ3PMU6SWRQ"
+      },
+      {
+        "weight": 0,
+        "key": "GB6M33KMMTBPJWIADNVGJWOVOITQQBDUQFJLVF6V4KUSOWWNGMOXEDVX",
+        "type": "ed25519_public_key"
+      }
+    ],
+    "num_sponsoring": 0,
+    "num_sponsored": 7,
+    "sponsor": "GDCRHKL7CHHKDMBIPSQVJE4QGNLODA3ATTX3JMCEFB5AQBJ3PMU6SWRQ",
+    "paging_token": "GB6M33KMMTBPJWIADNVGJWOVOITQQBDUQFJLVF6V4KUSOWWNGMOXEDVX"
+  }
+}
