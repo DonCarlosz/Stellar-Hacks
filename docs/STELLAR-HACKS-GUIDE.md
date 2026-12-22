@@ -136,10 +136,10 @@ Key judging rules:
 
 - [ ] \`README.md\`: problem, users, the three guards, screenshots, **testnet transaction hashes** for a batch claim, a path payment and a multisig change, "How to run", known limitations / mocked parts, note on any patterns reused from \`nchedo\` / \`talvo\`.
 - [ ] \`AGENTS.md\`: clean-clone steps (Node 22.12+, \`npm install\`, \`npm run dev\`, \`npm run demo:testnet\`, \`npm test\`).
-- [ ] \`.env.example\` with only non-secret settings (Horizon URLs, PORT).
+- [ ] **No `.env` file at all** (strict zero-`.env` policy); `.gitignore` ignores `.env*`.
 - [ ] \`npm run audit:secrets\` passes.
 - [ ] Fresh-machine clean-clone test following only \`AGENTS.md\`.
-- [ ] Live deploy link (Render), if it works reliably.
+- [ ] Live deploy link (**Vercel**, hosting both the frontend and the `/api/*` serverless functions), if it works reliably.
 - [ ] Submit the BUIDL on DoraHacks before **Tue Dec 29, 6:00 PM WAT** (internal freeze).
 
 ---
