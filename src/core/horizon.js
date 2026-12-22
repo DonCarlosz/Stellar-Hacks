@@ -100,6 +100,12 @@ export async function getLiquidityPool(network, poolId) {
   return getJson(network, `/liquidity_pools/${encodeURIComponent(poolId)}`);
 }
 
+/** Liquidity pools that hold exactly these reserves, e.g. [XLM, USDC:GISSUER]. */
+export async function getLiquidityPools(network, reserves) {
+  const page = await getJson(network, "/liquidity_pools", { reserves: assetList(reserves), limit: 200 });
+  return (page && page._embedded && page._embedded.records) || [];
+}
+
 export async function getFeeStats(network) {
   return getJson(network, "/fee_stats");
 }

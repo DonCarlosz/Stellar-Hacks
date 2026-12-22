@@ -136,9 +136,95 @@ export function buildBatchClaimTx({ network, account, sequence, plan, feeStroops
   return { ...out[0], transactions: out };
 }
 
-export function buildPathPaymentTx(args) { return later("buildPathPaymentTx", "Day 3")(args); }
+function positiveAmount(v, name) {
+  if (v === undefined || v === null || v === "") throw new Error(name + " is required");
+  const s = String(v);
+  if (!/^\d+(\.\d{1,7})?$/.test(s) || /^0(\.0+)?$/.test(s)) throw new Error(name + " must be a positive amount with up to 7 decimals: " + v);
+  return s;
+}
+
+function pathAssets(path) {
+  const hops = path || [];
+  if (!Array.isArray(hops)) throw new Error("path must be an array of hop assets");
+  if (hops.length > 5) throw new Error("a path can have at most 5 hops");
+  return hops.map(toSdkAsset);
+}
+
+/**
+ * Build an unsigned path payment (swap) with a protective limit.
+ * mode "send": pathPaymentStrictSend with sendAmount = amount and destMin.
+ * mode "receive": pathPaymentStrictReceive with destAmount = amount and sendMax.
+ * Optional changeTrustAsset prepends changeTrust to open a missing destination trustline.
+ * destination defaults to the source account (a swap into its own balance).
+ * Returns { xdr, hash, decoded } (unsigned).
+ */
+export function buildPathPaymentTx({ network, account, sequence, mode, sourceAsset, destinationAsset,
+                                     amount, destMin, sendMax, path, destination, feeStroops = 100, timeoutSec = 180,
+                                     changeTrustAsset = null }) {
+  if (!isNetwork(network)) throw new Error("unknown network: " + network);
+  if (mode !== "send" && mode !== "receive") throw new Error("mode must be send or receive");
+  const source = resolveAccount(account, sequence);
+  const sourceId = typeof source.accountId === "function" ? source.accountId() : source.accountId;
+  const dest = destination || sourceId;
+  const sendAsset = toSdkAsset(sourceAsset);
+  const destAsset = toSdkAsset(destinationAsset);
+  const hops = pathAssets(path);
+  const b = new TransactionBuilder(source, { fee: String(feeStroops), networkPassphrase: NETWORKS[network].passphrase });
+  if (changeTrustAsset) b.addOperation(Operation.changeTrust({ asset: toSdkAsset(changeTrustAsset) }));
+  if (mode === "send") {
+    b.addOperation(Operation.pathPaymentStrictSend({
+      sendAsset,
+      sendAmount: positiveAmount(amount, "amount"),
+      destination: dest,
+      destAsset,
+      destMin: positiveAmount(destMin, "destMin"),
+      path: hops,
+    }));
+  } else {
+    b.addOperation(Operation.pathPaymentStrictReceive({
+      sendAsset,
+      sendMax: positiveAmount(sendMax, "sendMax"),
+      destination: dest,
+      destAsset,
+      destAmount: positiveAmount(amount, "amount"),
+      path: hops,
+    }));
+  }
+  const minTime = Math.floor(Date.now() / 1000);
+  b.setTimebounds(minTime, minTime + timeoutSec);
+  return envelope(b.build(), network);
+}
 export function buildSetOptionsTx(args) { return later("buildSetOptionsTx", "Day 4")(args); }
 export function buildRecoveryTx(args) { return later("buildRecoveryTx", "Day 4")(args); }
+
+function shortAsset(a) {
+  if (!a) return "";
+  const s = String(a);
+  if (s === "XLM" || s === "native") return "XLM";
+  const i = s.indexOf(":");
+  if (i < 0) return s;
+  return s.slice(0, i) + ":" + s.slice(i + 1, i + 5) + "…" + s.slice(-4);
+}
+
+function shortKey(k) {
+  const s = String(k || "");
+  return s.length > 12 ? s.slice(0, 6) + "…" + s.slice(-6) : s;
+}
+
+function parsePath(p) {
+  if (!p) return [];
+  let v = p;
+  if (!Array.isArray(v)) { try { v = JSON.parse(p); } catch { return []; } }
+  if (!Array.isArray(v)) return [];
+  return v.map((a) => {
+    if (!a || typeof a !== "object") return String(a);
+    if (typeof a.getCode === "function") return assetField(a);
+    if (a.asset_type === "native") return "XLM";
+    const code = a.code || a.asset_code;
+    const issuer = a.issuer || a.asset_issuer;
+    return issuer ? code + ":" + issuer : code;
+  });
+}
 
 /**
  * Human-readable lines for the XDR inspector.
@@ -168,6 +254,15 @@ export function describeTx(xdr, network, extra = {}) {
       line += zero ? "   (removes zero-balance trustline, frees 0.5 XLM)" : "   (+0.5 XLM reserve)";
     } else if (op.type === "claimClaimableBalance") {
       line += "  " + (f.balanceId || "");
+    } else if (op.type === "pathPaymentStrictSend" || op.type === "pathPaymentStrictReceive") {
+      const hops = parsePath(f.path);
+      if (op.type === "pathPaymentStrictSend") line += "  sendAmount=" + f.sendAmount + " " + shortAsset(f.sendAsset) + "  destMin=" + f.destMin + " " + shortAsset(f.destAsset);
+      else line += "  destAmount=" + f.destAmount + " " + shortAsset(f.destAsset) + "  sendMax=" + f.sendMax + " " + shortAsset(f.sendAsset);
+      line += "  dest=" + shortKey(f.destination);
+      lines.push(line);
+      lines.push("   route: " + [shortAsset(f.sendAsset), ...hops.map(shortAsset), shortAsset(f.destAsset)].join(" -> ") + (hops.length ? "" : "  (direct)"));
+      if (extra.guardNote) lines.push("   guard: " + extra.guardNote);
+      return;
     } else {
       line += "  " + Object.entries(f).map(([k, v]) => k + "=" + v).join(" ");
     }

@@ -3,6 +3,8 @@ import { describeTx } from "../core/xdr.js";
 function toneClass(line) {
   if (/^\d+\. changeTrust/.test(line)) return "c";
   if (/^\d+\. claimClaimableBalance/.test(line)) return "g";
+  if (/^\d+\. pathPaymentStrict/.test(line)) return "c";
+  if (/^\s+guard:/.test(line)) return "y";
   if (line.startsWith("> left unclaimed")) return "y";
   if (line.startsWith("> BLOCKED") || line.startsWith("! ")) return "r";
   if (line.startsWith(">")) return "m";
@@ -41,7 +43,7 @@ export default function XdrInspector({ title = "UNSIGNED BATCH CLAIM", built, em
           {(built.blockers || []).map((b, i) => <span key={"b" + i} className="r">{"> BLOCKED: " + b + "\n"}</span>)}
           {(built.warnings || []).map((w, i) => <span key={"w" + i} className="y">{"> warning: " + w + "\n"}</span>)}
           {parts.map((p, pi) => {
-            const lines = describeTx(p.xdr, built.network, { reserveDeltaXlm: pi === 0 ? built.reserveDeltaXlm : undefined, plan: pi === parts.length - 1 ? built.plan : undefined });
+            const lines = describeTx(p.xdr, built.network, { guardNote: built.guardNote, reserveDeltaXlm: pi === 0 ? built.reserveDeltaXlm : undefined, plan: pi === parts.length - 1 ? built.plan : undefined });
             return (
               <span key={p.hash}>
                 {parts.length > 1 ? <span className="m">{"# transaction " + (pi + 1) + " of " + parts.length + "\n"}</span> : null}

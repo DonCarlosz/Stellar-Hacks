@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import TopBar from "./components/TopBar.jsx";
 import GuardTabs, { GUARDS } from "./components/GuardTabs.jsx";
 import ClaimBaitView from "./components/ClaimBaitView.jsx";
+import PathAuditView from "./components/PathAuditView.jsx";
 import { NETWORKS } from "./core/networks.js";
 import { getHealth } from "./lib/api.js";
 
@@ -26,28 +27,6 @@ function Context({ network, account }) {
       <dt>Network</dt><dd>{network} · {NETWORKS[network].horizon}</dd>
       <dt>Account</dt><dd>{account || "paste a G... account in the top bar"}</dd>
     </dl>
-  );
-}
-
-function PathAuditPanel({ network, account }) {
-  return (
-    <section id="view-path" className="stack" role="tabpanel" aria-labelledby="tab-path" data-panel="path">
-      <div className="panel rail blue">
-        <div className="phead"><h2>Swap route audit</h2><span className="meta">{network}</span></div>
-        <div className="empty">PathAudit arrives on Day 3. It will compare every strict-send / strict-receive route at your exact size.</div>
-      </div>
-      <div className="two">
-        <div className="panel rail">
-          <div className="phead"><h2>Route comparator</h2><span className="meta">BEST / EXECUTABLE / THIN / ABSURD</span></div>
-          <div className="pbody"><Context network={network} account={account} /></div>
-        </div>
-        <div className="panel rail">
-          <div className="phead"><h2>Quoted vs. actual fill</h2><span className="meta">Receipts</span></div>
-          <div className="empty">Receipts arrive on Day 4.</div>
-        </div>
-      </div>
-      <XdrStrip title="UNSIGNED PATH PAYMENT" />
-    </section>
   );
 }
 
@@ -105,7 +84,7 @@ export default function App() {
       <TopBar network={network} onNetworkChange={changeNetwork} account={account} onAccountChange={setAccount} status={status} />
       <GuardTabs active={guard} onChange={setGuard} />
       {guard === "claim" && <ClaimBaitView network={network} account={account} />}
-      {guard === "path" && <PathAuditPanel network={network} account={account} />}
+      {guard === "path" && <PathAuditView network={network} account={account} />}
       {guard === "signer" && <SignerCheckPanel network={network} account={account} />}
       <footer className="foot">
         <span>{network.toUpperCase()} · {active ? active.n : ""}</span>
