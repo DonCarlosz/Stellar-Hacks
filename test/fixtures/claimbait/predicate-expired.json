@@ -1,0 +1,46 @@
+{
+  "network": "mainnet",
+  "balance": {
+    "id": "66666666666666666666666666666666666666666666666666666666666666ff",
+    "asset": "MONEYGRAM:GBDJP5VCNIGNYKHQSE2VBNIPLHLZ2KXFUEQGJKSSKNODWIAHQRGVN4EN",
+    "amount": "1000.0000000",
+    "claimants": [
+      {
+        "destination": "GA2CET3JJEEQAKONGB3EGLSKF7HO2VUULUHTFGJLBTSAYVXFWDLINYWH",
+        "predicate": {
+          "abs_before": "2022-12-21T19:05:10Z",
+          "abs_before_epoch": "1671649510"
+        }
+      }
+    ],
+    "last_modified_time": "2022-12-20T19:05:10Z"
+  },
+  "claimant": "GA2CET3JJEEQAKONGB3EGLSKF7HO2VUULUHTFGJLBTSAYVXFWDLINYWH",
+  "issuerAccount": {
+    "home_domain": "fintech.global-stellar.org",
+    "flags": {
+      "auth_required": false,
+      "auth_revocable": false,
+      "auth_clawback_enabled": false
+    }
+  },
+  "toml": {
+    "found": true,
+    "reason": null,
+    "currencies": []
+  },
+  "blocklist": {
+    "available": true,
+    "domains": []
+  },
+  "claimantAccount": {
+    "balances": [
+      {
+        "asset_type": "native",
+        "balance": "207.5458154"
+      }
+    ],
+    "subentry_count": 7
+  },
+  "now": 1797940000000
+}

@@ -1,6 +1,8 @@
 // Shared XDR layer. Day 1: decodeTx implemented with @stellar/stellar-sdk;
-// builders and inspector lines are completed on Days 2-5.
-import { TransactionBuilder, FeeBumpTransaction, Networks } from "@stellar/stellar-sdk";
+// buildBatchClaimTx and describeTx are implemented on Day 2;
+// the other builders follow on Days 3-4.
+import { TransactionBuilder, FeeBumpTransaction, Networks, Account, Asset, Operation } from "@stellar/stellar-sdk";
+import { isNetwork } from "./networks.js";
 import { NETWORKS } from "./networks.js";
 
 function detectNetwork(xdr, network) {
@@ -77,10 +79,113 @@ export function decodeTx(xdr, network) {
   };
 }
 
-const later = (name, day) => () => { throw new Error(`not implemented: ${name} (${day})`); };
+const later = (name, day) => () => { throw new Error("not implemented: " + name + " (" + day + ")"); };
 
-export function buildBatchClaimTx(args) { return later("buildBatchClaimTx", "Day 2")(args); }
+function resolveAccount(account, sequence) {
+  if (!account) throw new Error("account is required");
+  if (typeof account.accountId === "function" && typeof account.sequenceNumber === "function") return account;
+  const id = account.accountId || account.account_id;
+  const seq = sequence !== undefined && sequence !== null ? sequence : account.sequence;
+  if (!id || seq === undefined || seq === null) throw new Error("account must be an SDK Account or { accountId, sequence }");
+  return new Account(id, String(seq));
+}
+
+function toSdkAsset(a) {
+  if (!a || (a.code === "XLM" && !a.issuer) || a.code === "native") return Asset.native();
+  return new Asset(a.code, a.issuer);
+}
+
+function envelope(tx, network) {
+  const xdr = tx.toXDR();
+  return { xdr, hash: Array.from(tx.hash(), (b) => b.toString(16).padStart(2, "0")).join(""), decoded: decodeTx(xdr, network) };
+}
+
+/**
+ * Build the unsigned safe batch-claim transaction(s) from a BatchClaimPlan.
+ * Returns { xdr, hash, decoded } for the first transaction, plus
+ * transactions: [{ xdr, hash, decoded }] for every part (plans above 100 ops split).
+ */
+export function buildBatchClaimTx({ network, account, sequence, plan, feeStroops = 100, timeoutSec = 180 }) {
+  if (!isNetwork(network)) throw new Error("unknown network: " + network);
+  if (!plan || !Array.isArray(plan.operations)) throw new Error("plan is required");
+  if (plan.operations.length === 0) throw new Error("plan has no operations");
+  const parts = plan.transactions && plan.transactions.length ? plan.transactions : [{ operations: plan.operations }];
+  const passphrase = NETWORKS[network].passphrase;
+  let source = resolveAccount(account, sequence);
+  const out = [];
+  for (const part of parts) {
+    const b = new TransactionBuilder(source, { fee: String(feeStroops), networkPassphrase: passphrase });
+    for (const op of part.operations) {
+      if (op.type === "changeTrust") {
+        const params = { asset: toSdkAsset(op.asset) };
+        if (op.limit !== undefined && op.limit !== null) params.limit = String(op.limit);
+        b.addOperation(Operation.changeTrust(params));
+      } else if (op.type === "claimClaimableBalance") {
+        b.addOperation(Operation.claimClaimableBalance({ balanceId: op.balanceId }));
+      } else {
+        throw new Error("unsupported batch claim operation: " + op.type);
+      }
+    }
+    // Explicit timebounds so the validity window is exactly timeoutSec (180 s).
+    const minTime = Math.floor(Date.now() / 1000);
+    b.setTimebounds(minTime, minTime + timeoutSec);
+    out.push(envelope(b.build(), network));
+    // Next part uses the following sequence number.
+    // build() already increments the source account sequence.
+  }
+  return { ...out[0], transactions: out };
+}
+
 export function buildPathPaymentTx(args) { return later("buildPathPaymentTx", "Day 3")(args); }
 export function buildSetOptionsTx(args) { return later("buildSetOptionsTx", "Day 4")(args); }
 export function buildRecoveryTx(args) { return later("buildRecoveryTx", "Day 4")(args); }
-export function describeTx(xdr, network) { return later("describeTx", "Day 5")(xdr, network); }
+
+/**
+ * Human-readable lines for the XDR inspector.
+ * extra (optional): { reserveDeltaXlm, plan } adds the reserve delta and the
+ * "left unclaimed" note for batch claims.
+ */
+export function describeTx(xdr, network, extra = {}) {
+  const d = decodeTx(xdr, network);
+  const lines = [];
+  const pass = d.network === "unknown" ? "unknown" : NETWORKS[d.network].passphrase;
+  lines.push("> network: " + d.network + " · " + pass);
+  lines.push("> source: " + d.source);
+  lines.push("> sequence: " + d.sequence);
+  if (d.timebounds) {
+    const span = Number(d.timebounds.maxTime) - Number(d.timebounds.minTime);
+    const max = Number(d.timebounds.maxTime) > 0 ? new Date(Number(d.timebounds.maxTime) * 1000).toISOString() : "none";
+    lines.push("> timebounds: min " + d.timebounds.minTime + " · max " + d.timebounds.maxTime + " (" + max + ") · window " + span + " s");
+  }
+  d.operations.forEach((op) => {
+    const f = op.fields;
+    let line = (op.index + 1) + ". " + op.type;
+    if (op.type === "changeTrust") {
+      const limit = f.limit === undefined || f.limit === "" ? "max" : String(f.limit);
+      const zero = /^0(\.0+)?$/.test(limit);
+      const isMax = limit === "max" || /^922337203685\.4775807$/.test(limit);
+      line += "  " + (f.line || "") + "  limit=" + (zero ? "0" : isMax ? "max" : limit);
+      line += zero ? "   (removes zero-balance trustline, frees 0.5 XLM)" : "   (+0.5 XLM reserve)";
+    } else if (op.type === "claimClaimableBalance") {
+      line += "  " + (f.balanceId || "");
+    } else {
+      line += "  " + Object.entries(f).map(([k, v]) => k + "=" + v).join(" ");
+    }
+    lines.push(line);
+  });
+  const n = d.operations.length;
+  const perOp = n ? Number(d.fee) / n : Number(d.fee);
+  let summary = "> ops " + n + " · fee " + d.fee + " stroops (" + perOp + " per op)";
+  if (extra.reserveDeltaXlm !== undefined) {
+    const r = String(extra.reserveDeltaXlm);
+    summary += " · reserve delta " + (r.startsWith("-") ? "−" + r.slice(1) : "+" + r.replace(/^\+/, "")) + " XLM";
+  }
+  summary += " · signatures " + d.signatures;
+  lines.push(summary);
+  if (extra.plan && Array.isArray(extra.plan.leftUnclaimed) && extra.plan.leftUnclaimed.length) {
+    const codes = [...new Set(extra.plan.leftUnclaimed.map((x) => x.code))];
+    lines.push("> left unclaimed (no reject operation exists): " + codes.join(", "));
+  }
+  lines.push("> unsigned · re-check sequence and 180 s timebounds before signing");
+  return lines;
+}

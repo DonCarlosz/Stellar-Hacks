@@ -1,0 +1,49 @@
+{
+  "network": "mainnet",
+  "balance": {
+    "id": "55555555555555555555555555555555555555555555555555555555555555ee",
+    "asset": "XLM:GDLMZP6SBWL4T73ERMB76T5RDL36M3NHD4KE6E74ND2CQXNPKTUQEDKG",
+    "amount": "1500.0000000",
+    "claimants": [
+      {
+        "destination": "GA2CET3JJEEQAKONGB3EGLSKF7HO2VUULUHTFGJLBTSAYVXFWDLINYWH",
+        "predicate": {
+          "unconditional": true
+        }
+      }
+    ]
+  },
+  "claimant": "GA2CET3JJEEQAKONGB3EGLSKF7HO2VUULUHTFGJLBTSAYVXFWDLINYWH",
+  "issuerAccount": {
+    "home_domain": "xlm-rewards.example",
+    "flags": {
+      "auth_required": false,
+      "auth_revocable": false,
+      "auth_clawback_enabled": false
+    }
+  },
+  "toml": {
+    "found": true,
+    "reason": null,
+    "currencies": [
+      {
+        "code": "XLM",
+        "issuer": "GDLMZP6SBWL4T73ERMB76T5RDL36M3NHD4KE6E74ND2CQXNPKTUQEDKG"
+      }
+    ]
+  },
+  "blocklist": {
+    "available": true,
+    "domains": []
+  },
+  "claimantAccount": {
+    "balances": [
+      {
+        "asset_type": "native",
+        "balance": "207.5458154"
+      }
+    ],
+    "subentry_count": 7
+  },
+  "now": 1797940000000
+}

@@ -1,0 +1,46 @@
+{
+  "network": "mainnet",
+  "balance": {
+    "id": "22222222222222222222222222222222222222222222222222222222222222bb",
+    "asset": "SOL:GCFK76RBKT6FTHC3BH4P6O5IQXH4Q2QHL4OAPAEUCFG52GK6VZVGBFAB",
+    "amount": "4812.5500000",
+    "claimants": [
+      {
+        "destination": "GA2CET3JJEEQAKONGB3EGLSKF7HO2VUULUHTFGJLBTSAYVXFWDLINYWH",
+        "predicate": {
+          "unconditional": true
+        }
+      }
+    ]
+  },
+  "claimant": "GA2CET3JJEEQAKONGB3EGLSKF7HO2VUULUHTFGJLBTSAYVXFWDLINYWH",
+  "issuerAccount": {
+    "home_domain": "sol-claim-airdrop.pages.dev",
+    "flags": {
+      "auth_required": false,
+      "auth_revocable": true,
+      "auth_clawback_enabled": false
+    }
+  },
+  "toml": {
+    "found": false,
+    "reason": "NOT_FOUND",
+    "currencies": []
+  },
+  "blocklist": {
+    "available": true,
+    "domains": [
+      "10crypto.top"
+    ]
+  },
+  "claimantAccount": {
+    "balances": [
+      {
+        "asset_type": "native",
+        "balance": "207.5458154"
+      }
+    ],
+    "subentry_count": 7
+  },
+  "now": 1797940000000
+}

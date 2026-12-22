@@ -34,7 +34,8 @@ export default function TopBar({ network, onNetworkChange, account, onAccountCha
   function commit(value) {
     const v = String(value || "").trim();
     setDraft(v);
-    if (v === "" || isValidAccount(v)) onAccountChange(v);
+    // Invalid values are passed through so the active guard can show a clear error (the hint below marks them invalid).
+    onAccountChange(v);
   }
 
   const picks = [];

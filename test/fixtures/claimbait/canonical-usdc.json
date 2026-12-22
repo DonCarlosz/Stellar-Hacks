@@ -1,0 +1,55 @@
+{
+  "network": "mainnet",
+  "balance": {
+    "id": "0000000011111111111111111111111111111111111111111111111111111111111111aa",
+    "asset": "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "amount": "24.3683263",
+    "claimants": [
+      {
+        "destination": "GA2CET3JJEEQAKONGB3EGLSKF7HO2VUULUHTFGJLBTSAYVXFWDLINYWH",
+        "predicate": {
+          "unconditional": true
+        }
+      }
+    ]
+  },
+  "claimant": "GA2CET3JJEEQAKONGB3EGLSKF7HO2VUULUHTFGJLBTSAYVXFWDLINYWH",
+  "issuerAccount": {
+    "home_domain": "circle.com",
+    "flags": {
+      "auth_required": false,
+      "auth_revocable": true,
+      "auth_clawback_enabled": false
+    }
+  },
+  "toml": {
+    "found": true,
+    "reason": null,
+    "currencies": [
+      {
+        "code": "USDC",
+        "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+      },
+      {
+        "code": "EURC",
+        "issuer": "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2"
+      }
+    ]
+  },
+  "blocklist": {
+    "available": true,
+    "domains": [
+      "10crypto.top"
+    ]
+  },
+  "claimantAccount": {
+    "balances": [
+      {
+        "asset_type": "native",
+        "balance": "207.5458154"
+      }
+    ],
+    "subentry_count": 7
+  },
+  "now": 1797940000000
+}

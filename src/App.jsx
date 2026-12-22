@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import TopBar from "./components/TopBar.jsx";
 import GuardTabs, { GUARDS } from "./components/GuardTabs.jsx";
+import ClaimBaitView from "./components/ClaimBaitView.jsx";
 import { NETWORKS } from "./core/networks.js";
 import { getHealth } from "./lib/api.js";
 
@@ -25,30 +26,6 @@ function Context({ network, account }) {
       <dt>Network</dt><dd>{network} · {NETWORKS[network].horizon}</dd>
       <dt>Account</dt><dd>{account || "paste a G... account in the top bar"}</dd>
     </dl>
-  );
-}
-
-function ClaimBaitPanel({ network, account }) {
-  return (
-    <section id="view-claim" className="stack" role="tabpanel" aria-labelledby="tab-claim" data-panel="claim">
-      <div className="grid-claim">
-        <div className="panel rail blue">
-          <div className="phead"><h2>Pending claimable balances</h2><span className="meta">{shortAccount(account)} · {network}</span></div>
-          <div className="empty">ClaimBait scan arrives on Day 2. It will list pending claimable balances with SAFE / REVIEW / SPAM verdicts.</div>
-        </div>
-        <div className="panel rail">
-          <div className="phead"><h2>Why flagged</h2><span className="meta">Forensics</span></div>
-          <div className="pbody">
-            <ul className="steps">
-              <li><span className="n">01</span><span>Read pending claimable balances for the account.</span></li>
-              <li><span className="n">02</span><span>Check issuer home domain, stellar.toml and the StellarExpert blocklist.</span></li>
-              <li><span className="n">03</span><span>Build one safe batch claim of the selected balances.</span></li>
-            </ul>
-          </div>
-        </div>
-      </div>
-      <XdrStrip title="UNSIGNED BATCH CLAIM" />
-    </section>
   );
 }
 
@@ -127,7 +104,7 @@ export default function App() {
     <div className="wrap">
       <TopBar network={network} onNetworkChange={changeNetwork} account={account} onAccountChange={setAccount} status={status} />
       <GuardTabs active={guard} onChange={setGuard} />
-      {guard === "claim" && <ClaimBaitPanel network={network} account={account} />}
+      {guard === "claim" && <ClaimBaitView network={network} account={account} />}
       {guard === "path" && <PathAuditPanel network={network} account={account} />}
       {guard === "signer" && <SignerCheckPanel network={network} account={account} />}
       <footer className="foot">
