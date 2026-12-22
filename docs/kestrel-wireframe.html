@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kestrel · Pre-Sign Safety Checks for Stellar (Wireframe)</title>
+<style>
+  :root{
+    --ink:#0b1221; --ink2:#334155; --muted:#64748b; --line:#cbd5e1; --line2:#e2e8f0;
+    --bg:#eef2f7; --panel:#ffffff; --strip:#f4f7fb; --cobalt:#2563eb; --cobalt-soft:#eff4ff;
+    --ok:#047857; --ok-bg:#ecfdf5; --ok-line:#a7f3d0;
+    --warn:#b45309; --warn-bg:#fffbeb; --warn-line:#fde68a;
+    --bad:#b91c1c; --bad-bg:#fef2f2; --bad-line:#fecaca;
+    --display:'Space Grotesk',system-ui,sans-serif; --sans:'DM Sans',system-ui,-apple-system,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font-family:var(--sans); color:var(--ink); background-color:var(--bg);
+    background-image:linear-gradient(to right,rgba(11,18,33,.036) 1px,transparent 1px),linear-gradient(to bottom,rgba(11,18,33,.036) 1px,transparent 1px);
+    background-size:32px 32px; min-height:100vh; font-size:14px;
+  }
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .wrap{max-width:1360px;margin:0 auto;padding:20px 24px 40px}
+
+  /* Top bar */
+  .topbar{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--ink);display:flex;align-items:center;gap:20px;padding:14px 20px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+  .mark{width:34px;height:34px;border:1.5px solid var(--ink);display:grid;place-items:center;background:var(--ink)}
+  .mark svg{display:block}
+  .brand h1{font-family:var(--display);font-size:20px;letter-spacing:.14em;margin:0;font-weight:700}
+  .brand .sub{font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--muted);margin-top:2px}
+  .ctl{display:flex;flex-direction:column;gap:4px}
+  .ctl label,.lbl{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+  .seg{display:inline-flex;border:1px solid var(--line);background:var(--strip)}
+  .seg button{border:0;background:transparent;padding:7px 14px;font-family:var(--mono);font-size:12px;letter-spacing:.06em;color:var(--ink2)}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button.on{background:var(--ink);color:#fff}
+  select{border:1px solid var(--line);background:#fff;padding:7px 10px;font-family:var(--mono);font-size:12px;min-width:300px}
+  .pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);padding:7px 12px;font-family:var(--mono);font-size:12px;background:var(--strip);white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+  .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)}
+
+  /* Tabs */
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}
+  .tab{text-align:left;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line);padding:12px 16px;display:flex;flex-direction:column;gap:3px}
+  .tab .k{font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--muted)}
+  .tab .n{font-family:var(--display);font-size:17px;font-weight:600}
+  .tab .d{font-size:12.5px;color:var(--ink2)}
+  .tab.on{border-left-color:var(--cobalt);background:#fff;box-shadow:inset 0 -3px 0 var(--cobalt)}
+  .tab.on .k{color:var(--cobalt)}
+
+  /* Panels */
+  .panel{background:var(--panel);border:1px solid var(--line)}
+  .panel.rail{border-left:3px solid var(--ink)}
+  .panel.rail.blue{border-left-color:var(--cobalt)}
+  .phead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:var(--strip);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .phead h2{font-family:var(--display);font-size:15px;margin:0;font-weight:600;letter-spacing:.02em}
+  .phead .meta{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+  .pbody{padding:16px}
+  .grid-claim{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:start}
+  [hidden]{display:none!important}
+  .stack{display:flex;flex-direction:column;gap:16px}
+
+  table{width:100%;border-collapse:collapse}
+  th{font-family:var(--mono);font-weight:500;font-size:10.5px;letter-spacing:.12em;color:var(--muted);text-align:left;padding:9px 12px;background:var(--strip);border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px 12px;border-bottom:1px solid var(--line2);vertical-align:middle}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr.row{cursor:pointer}
+  tbody tr.row:hover{background:#f8fafc}
+  tbody tr.sel{background:var(--cobalt-soft)}
+  tbody tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--cobalt)}
+  .num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  th.num{text-align:right}
+  input[type=checkbox]{width:16px;height:16px;accent-color:var(--cobalt);margin:0;vertical-align:middle;cursor:pointer}
+
+  .badge{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.08em;padding:3px 8px;border:1px solid;white-space:nowrap}
+  .b-ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
+  .b-warn{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-line)}
+  .b-bad{color:var(--bad);background:var(--bad-bg);border-color:var(--bad-line)}
+  .b-neu{color:var(--ink2);background:var(--strip);border-color:var(--line)}
+  .b-best{color:#fff;background:var(--ink);border-color:var(--ink)}
+
+  .kv{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;font-size:13px}
+  .kv dt{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;padding-top:2px}
+  .kv dd{margin:0;word-break:break-word}
+  .reasons{margin:12px 0 0;padding:0;list-style:none;border-top:1px solid var(--line2)}
+  .reasons li{padding:7px 0 7px 18px;border-bottom:1px solid var(--line2);position:relative;font-size:13px;color:var(--ink2)}
+  .reasons li:before{content:"";position:absolute;left:2px;top:13px;width:7px;height:7px;background:var(--muted)}
+  .reasons li.bad:before{background:var(--bad)} .reasons li.ok:before{background:var(--ok)}
+
+  .actionbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line);background:var(--strip)}
+  .stats{display:flex;gap:22px;flex-wrap:wrap;font-size:13px}
+  .stats b{font-family:var(--mono);font-weight:600}
+  .actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .switch{display:inline-flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+  .btn{border:1px solid var(--ink);background:var(--ink);color:#fff;padding:9px 16px;font-family:var(--mono);font-size:12.5px;letter-spacing:.04em}
+  .btn:hover{background:#1e293b}
+  .btn:disabled{background:#e2e8f0;border-color:var(--line);color:#94a3b8;cursor:not-allowed}
+  .btn.ghost{background:#fff;color:var(--ink)}
+  .btn.ghost:hover{background:var(--strip)}
+
+  .xdr{background:#0b1221;color:#dbe4f0;font-family:var(--mono);font-size:12.5px;line-height:1.7;padding:12px 16px;overflow-x:auto;white-space:pre;margin:0}
+  .xdr .c{color:#7dd3fc} .xdr .g{color:#86efac} .xdr .r{color:#fca5a5} .xdr .y{color:#fcd34d} .xdr .m{color:#94a3b8}
+  .xdrwrap{border-top:1px solid var(--line)}
+  .xdrhead{display:flex;justify-content:space-between;padding:8px 16px;background:#111a2e;color:#94a3b8;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em}
+
+  /* PathAudit */
+  .controls{display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap}
+  .field{display:flex;flex-direction:column;gap:5px}
+  .field input[type=number]{border:1px solid var(--line);padding:7px 10px;font-family:var(--mono);font-size:13px;width:160px}
+  .slider{flex:1;min-width:240px;display:flex;flex-direction:column;gap:6px}
+  input[type=range]{width:100%;accent-color:var(--cobalt);margin:0}
+  .presets{display:flex;gap:6px}
+  .presets button{border:1px solid var(--line);background:#fff;padding:6px 10px;font-family:var(--mono);font-size:12px}
+  .presets button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .banner{display:flex;gap:12px;align-items:flex-start;padding:11px 14px;border:1px solid;font-size:13.5px;margin-top:16px}
+  .banner b{font-family:var(--mono);letter-spacing:.06em;font-size:12px}
+  .banner.warn{background:var(--warn-bg);border-color:var(--warn-line)}
+  .banner.bad{background:var(--bad-bg);border-color:var(--bad-line)}
+  .banner.ok{background:var(--ok-bg);border-color:var(--ok-line)}
+  .routes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+  .route{border:1px solid var(--line);background:#fff;padding:14px;border-top:3px solid var(--line);display:flex;flex-direction:column;gap:8px}
+  .route.best{border-top-color:var(--cobalt)}
+  .route.rej{border-top-color:var(--bad)}
+  .route .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .route .nm{font-family:var(--display);font-weight:600;font-size:15px}
+  .route .pth{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .route .big{font-family:var(--mono);font-size:24px;font-variant-numeric:tabular-nums}
+  .route .big small{font-size:12px;color:var(--muted)}
+  .meter{height:8px;background:var(--strip);border:1px solid var(--line2);position:relative}
+  .meter i{position:absolute;left:0;top:0;bottom:0;background:var(--cobalt)}
+  .meter i.bad{background:var(--bad)} .meter i.warn{background:var(--warn)}
+  .route .imp{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)}
+  .route .note{font-size:12.5px;color:var(--bad)}
+  .neg{color:var(--bad)}
+
+  /* Signer */
+  .grid-signer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  .sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}
+  .sl{display:grid;grid-template-columns:1fr 64px;gap:6px 10px;align-items:center}
+  .sl .lbl{grid-column:1 / span 2}
+  .sl input[type=number]{border:1px solid var(--line);padding:5px 6px;font-family:var(--mono);font-size:13px;width:64px;text-align:right}
+  .presets.mt{margin-top:14px;flex-wrap:wrap}
+  .alert{margin-top:16px;border:1px solid;padding:14px 16px;display:flex;gap:14px;align-items:flex-start}
+  .alert .tag{font-family:var(--mono);font-weight:700;letter-spacing:.1em;font-size:13px;white-space:nowrap;padding:4px 8px;border:1px solid}
+  .alert p{margin:0;font-size:13.5px;line-height:1.5}
+  .alert.bad{background:var(--bad-bg);border-color:var(--bad)} .alert.bad .tag{color:#fff;background:var(--bad);border-color:var(--bad)}
+  .alert.warn{background:var(--warn-bg);border-color:var(--warn-line)} .alert.warn .tag{color:var(--warn);border-color:var(--warn-line);background:#fff}
+  .alert.ok{background:var(--ok-bg);border-color:var(--ok-line)} .alert.ok .tag{color:var(--ok);border-color:var(--ok-line);background:#fff}
+  @keyframes flash{0%,100%{box-shadow:0 0 0 0 rgba(185,28,28,0)}50%{box-shadow:0 0 0 4px rgba(185,28,28,.25)}}
+  .alert.bad{animation:flash 1.2s ease-in-out 2}
+  .two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
+  .note{font-size:13px;color:var(--ink2);line-height:1.55;margin:0 0 12px}
+  .foot{margin-top:18px;font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.06em;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  @media (max-width:1000px){
+    .grid-claim,.grid-signer,.two{grid-template-columns:1fr}
+    .routes,.tabs{grid-template-columns:1fr}
+    select{min-width:220px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 15 L10 3 L17 15" fill="none" stroke="#fff" stroke-width="2"/><path d="M6.5 15 L10 9 L13.5 15" fill="none" stroke="#60a5fa" stroke-width="2"/></svg>
+      </div>
+      <div>
+        <h1>KESTREL</h1>
+        <div class="sub">PRE-SIGN SAFETY CHECKS · STELLAR · WIREFRAME</div>
+      </div>
+    </div>
+    <div class="ctl">
+      <label>Network</label>
+      <div class="seg" id="netSeg">
+        <button data-net="mainnet" class="on">MAINNET</button>
+        <button data-net="testnet">TESTNET</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <label for="acct">Account</label>
+      <select id="acct"></select>
+    </div>
+    <div class="ctl">
+      <label>Pre-sign status</label>
+      <div class="pill"><span class="dot" id="statusDot"></span><span id="statusText">ALL GUARDS READY</span></div>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab on" data-guard="claim"><span class="k">GUARD 01</span><span class="n">ClaimBait</span><span class="d">Check pending claimable balances before claiming</span></button>
+    <button class="tab" data-guard="path"><span class="k">GUARD 02</span><span class="n">PathAudit</span><span class="d">Compare swap routes and audit the real fill</span></button>
+    <button class="tab" data-guard="signer"><span class="k">GUARD 03</span><span class="n">SignerCheck</span><span class="d">Simulate signer changes and catch lockouts</span></button>
+  </nav>
+
+  <!-- ============ CLAIMBAIT ============ -->
+  <section id="view-claim" class="stack">
+    <div class="grid-claim">
+      <div class="panel rail blue">
+        <div class="phead"><h2>Pending claimable balances</h2><span class="meta" id="claimMeta"></span></div>
+        <table>
+          <thead><tr><th>Claim</th><th>Asset</th><th class="num">Amount</th><th>Issuer home domain</th><th>Verdict</th></tr></thead>
+          <tbody id="claimRows"></tbody>
+        </table>
+        <div class="actionbar">
+          <div class="stats">
+            <span><b id="stSel">0</b> selected</span>
+            <span><b id="stOps">0</b> ops</span>
+            <span>Fee <b id="stFee">0</b> stroops</span>
+            <span>Reserve <b id="stRes">+0.0</b> XLM</span>
+            <span id="stSpam"></span>
+          </div>
+          <div class="actions">
+            <label class="switch"><input type="checkbox" id="dropTrust"> Also remove zero-balance trustlines of spam assets</label>
+            <button class="btn" id="buildClaim">Build safe batch claim XDR</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel rail" id="forensics">
+        <div class="phead"><h2>Why flagged</h2><span class="meta" id="fAsset"></span></div>
+        <div class="pbody" id="fBody"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="xdrwrap" style="border-top:0">
+        <div class="xdrhead"><span>XDR PREVIEW · UNSIGNED BATCH CLAIM</span><span id="xdrState">NOT BUILT</span></div>
+        <pre class="xdr" id="claimXdr"></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PATHAUDIT ============ -->
+  <section id="view-path" class="stack" hidden>
+    <div class="panel rail blue">
+      <div class="phead"><h2>Swap route audit · XLM → USDC</h2><span class="meta" id="pathMeta"></span></div>
+      <div class="pbody">
+        <div class="controls">
+          <div class="field"><span class="lbl">Mode</span>
+            <div class="seg" id="modeSeg"><button data-mode="send" class="on">STRICT-SEND</button><button data-mode="receive">STRICT-RECEIVE</button></div>
+          </div>
+          <div class="field"><label class="lbl" for="amt">Amount</label><input type="number" id="amt" min="1" max="20000" step="10" value="100"></div>
+          <div class="slider"><span class="lbl" id="amtLbl">SIZE · 100 XLM</span><input type="range" id="amtRange" min="10" max="10000" step="10" value="100"></div>
+          <div class="field"><span class="lbl">Presets</span><div class="presets" id="presets"><button data-a="100">100</button><button data-a="3000">3,000</button><button data-a="10000">10,000</button></div></div>
+        </div>
+        <div id="liqBanner"></div>
+        <div class="routes" id="routes"></div>
+      </div>
+      <div class="actionbar">
+        <div class="stats"><span id="chosenRoute"></span><span class="mono" style="color:var(--muted)">Limit set 1% from audited quote</span></div>
+        <div class="actions">
+          <button class="btn ghost" id="clearRcpt">Clear receipts</button>
+          <button class="btn" id="execSwap">Execute &amp; record audit receipt</button>
+        </div>
+      </div>
+      <div class="xdrwrap">
+        <div class="xdrhead"><span>XDR PREVIEW · PATH PAYMENT</span><span>UNSIGNED</span></div>
+        <pre class="xdr" id="pathXdr"></pre>
+      </div>
+    </div>
+
+    <div class="panel rail">
+      <div class="phead"><h2>Quoted vs. actual fill receipts</h2><span class="meta">Reconciled from transaction operations and effects</span></div>
+      <table>
+        <thead><tr><th>#</th><th>Network</th><th>Mode</th><th class="num">Size</th><th>Route</th><th class="num">Quoted</th><th class="num">Actual fill</th><th class="num">Delta</th><th>Tx hash</th></tr></thead>
+        <tbody id="rcptRows"><tr><td colspan="9" style="color:var(--muted)">No receipts yet. Execute a swap to record the first audit receipt.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ SIGNERCHECK ============ -->
+  <section id="view-signer" class="stack" hidden>
+    <div class="grid-signer">
+      <div class="panel rail">
+        <div class="phead"><h2>Current account state</h2><span class="meta">Read from /accounts/{id}</span></div>
+        <div class="pbody"><div class="sliders" id="curSliders"></div></div>
+      </div>
+      <div class="panel rail blue">
+        <div class="phead"><h2>Proposed SetOptions</h2><span class="meta">Simulated before signing</span></div>
+        <div class="pbody">
+          <div class="sliders" id="propSliders"></div>
+          <div class="presets mt" id="sigPresets">
+            <button data-p="lock">Preset: remove B, raise high</button>
+            <button data-p="master0">Preset: disable master key</button>
+            <button data-p="same">Preset: no change</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="lockAlert"></div>
+
+    <div class="two">
+      <div class="panel rail">
+        <div class="phead"><h2>Permission matrix</h2><span class="meta">Combined signer weight must reach the threshold</span></div>
+        <table>
+          <thead><tr><th>Permission</th><th>Threshold</th><th>Current</th><th>After change</th></tr></thead>
+          <tbody id="matrix"></tbody>
+        </table>
+      </div>
+      <div class="panel rail">
+        <div class="phead"><h2>XDR diff · SetOptions</h2><span class="meta">~ marks a change</span></div>
+        <pre class="xdr" id="sigDiff"></pre>
+      </div>
+    </div>
+
+    <div class="panel rail blue">
+      <div class="phead"><h2>Pre-signed recovery</h2><button class="btn" id="genRecovery">Generate recovery XDR</button></div>
+      <div class="pbody">
+        <p class="note">Before the change is applied, the current signers sign a transaction that restores the current signer set. It carries a <span class="mono">minSeqNum</span> precondition, so it stays valid after later transactions, and it only takes effect if someone submits it. When submitted, it raises the account sequence to its own sequence number, so it cannot be replayed. Kestrel only builds the unsigned XDR; signing keys stay in the signers' wallets.</p>
+      </div>
+      <div class="xdrwrap">
+        <div class="xdrhead"><span>RECOVERY ENVELOPE · UNSIGNED</span><span id="recState">NOT GENERATED</span></div>
+        <pre class="xdr" id="recXdr"></pre>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>WIREFRAME · SAMPLE DATA SHAPED LIKE OBSERVED MAINNET PATTERNS · NOT LIVE READS</span>
+    <span>STELLAR HACKS: FULL ORBIT · TARGET REPO DonCarlosz/Stellar-Hacks</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function fmt(n, d){ return Number(n).toLocaleString("en-US", {minimumFractionDigits:d, maximumFractionDigits:d}); }
+  function hash(seed){
+    var h = 2166136261;
+    for (var i=0;i<seed.length;i++){ h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+    var out = "";
+    for (var j=0;j<8;j++){ h ^= h<<13; h ^= h>>>17; h ^= h<<5; out += (h>>>0).toString(16).padStart(8,"0"); }
+    return out.slice(0,64);
+  }
+
+  var state = { net:"mainnet", acct:"victim", guard:"claim", mode:"send", amount:100, receipts:[], recovery:false };
+
+  /* ---------------- data ---------------- */
+  var MAIN = [
+    {id:"cb1", code:"USDC", amount:"250.0000000", issuer:"GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", issuerShort:"GA5Z…KZVN (Circle)", domain:"centre.io", toml:"Loads; CURRENCIES lists USDC with this issuer", tomlOk:true, blocked:false, flags:"auth_revocable, auth_clawback_enabled (normal for a regulated stablecoin)", verdict:"SAFE", trusted:true, trustline:"exists",
+      reasons:[["ok","Ticker and issuer match Circle's canonical USDC"],["ok","home_domain centre.io serves a stellar.toml listing this exact issuer"],["ok","Domain not on the StellarExpert blocked-domains list"],["ok","Trustline already exists, so claiming locks no extra reserve"]]},
+    {id:"cb2", code:"SOL", amount:"4,812.5500000", issuer:"GDQ4N6PLXR3TVH2WKQJZ7YBMC5EFA9SUDT0HXC8GL1V4RJ6KPNQW7KPA", issuerShort:"GDQ4…7KPA", domain:"sol-claim-airdrop.pages.dev", toml:"404 · no stellar.toml served", tomlOk:false, blocked:false, flags:"auth_revocable", verdict:"SPAM", trusted:false, trustline:"none",
+      reasons:[["bad","Lookalike ticker: copies Solana's SOL, which is not a Stellar asset"],["bad","home_domain is on free hosting (*.pages.dev), common among spam issuers"],["bad","No stellar.toml, so the issuer never vouches for this asset"],["","Not on the StellarExpert blocklist, so a blocklist alone would miss it"],["bad","Claiming needs a new trustline that locks 0.5 XLM of reserve"]]},
+    {id:"cb3", code:"BFAB", amount:"18,000.0000000", issuer:"GCTN4RQVZ2LMEH7XPKWD9BSA3JYU6FC0TNGM1QV8KDZR5XHLPW2LR2WD", issuerShort:"GCTN…R2WD", domain:"bfab-rewards.vercel.app", toml:"Loads, but has no CURRENCIES entry for BFAB", tomlOk:false, blocked:false, flags:"none", verdict:"SPAM", trusted:false, trustline:"none",
+      reasons:[["bad","Unknown ticker with no canonical issuer"],["bad","Free-hosting home_domain (*.vercel.app)"],["bad","stellar.toml exists but does not list this asset or issuer"],["bad","Claiming needs a new trustline that locks 0.5 XLM of reserve"]]},
+    {id:"cb4", code:"WHARF", amount:"9,450.1200000", issuer:"GBZX7KDQP2MNV4TWHRLJ9SCY3EAFU6G0ZMXB1QKT8HVR5NDLPWCJM4QE", issuerShort:"GBZX…M4QE", domain:"wharf-token.netlify.app", toml:"Lists WHARF with a different issuer", tomlOk:false, blocked:true, flags:"auth_required, auth_revocable", verdict:"SPAM", trusted:false, trustline:"zero-balance trustline exists",
+      reasons:[["bad","Issuer mismatch: the domain's stellar.toml names another issuer for WHARF"],["bad","Free-hosting home_domain (*.netlify.app)"],["bad","Listed on the StellarExpert blocked-domains directory"],["bad","auth_required lets the issuer decide whether you can move or sell it"]]},
+    {id:"cb5", code:"XLM", amount:"1,500.0000000", issuer:"GC7Y2WPLQ9MVXKD4TRHBJ6SNEZUA3F0CGMT1KQ8VHLR5XDNZPWYJXLM2", issuerShort:"GC7Y…XLM2", domain:"xlmrewards.io", toml:"Loads; CURRENCIES entry present", tomlOk:true, blocked:false, flags:"none", verdict:"REVIEW", trusted:false, trustline:"none",
+      reasons:[["bad","Ticker imitates native XLM, but a claimable balance can never be native XLM"],["","Domain is a normal TLD and serves a TOML, so it is not an automatic block"],["","Held for manual review: legitimate payouts are not made as a claimable 'XLM' token"]]}
+  ];
+  var CLEAN = [MAIN[0]];
+  var TEST = [
+    {id:"tb1", code:"USDC", amount:"100.0000000", issuer:"GDEMOUSDC7Q2K4VPLX9TRHWM3BJSN6YECZAFD0GTU5HKLRW1XQ8VKSTR", issuerShort:"GDEM…USDC (seeded issuer)", domain:"seeded demo issuer", toml:"Seeded as the trusted demo asset", tomlOk:true, blocked:false, flags:"none", verdict:"SAFE", trusted:true, trustline:"exists",
+      reasons:[["ok","Seeded by scripts/seed-testnet.mjs as the legitimate demo balance"],["ok","Trustline already exists, so claiming adds no reserve"]]},
+    {id:"tb2", code:"SOL", amount:"5,000.0000000", issuer:"GDEMOSPAM1K4VPLX9TRHWM3BJSN6YECZAFD0GTU5HKLRW1XQ8VKSTR", issuerShort:"GDEM…SPAM1", domain:"kestrel-demo-sol.pages.dev", toml:"No stellar.toml", tomlOk:false, blocked:false, flags:"none", verdict:"SPAM", trusted:false, trustline:"none",
+      reasons:[["bad","Lookalike SOL ticker, seeded to reproduce the mainnet spam pattern"],["bad","Free-hosting home_domain label"],["bad","Claiming needs a new trustline that locks 0.5 XLM of reserve"]]},
+    {id:"tb3", code:"WHARF", amount:"7,777.0000000", issuer:"GDEMOSPAM2K4VPLX9TRHWM3BJSN6YECZAFD0GTU5HKLRW1XQ8VKSTR", issuerShort:"GDEM…SPAM2", domain:"kestrel-demo-wharf.vercel.app", toml:"Lists a different issuer", tomlOk:false, blocked:false, flags:"auth_required", verdict:"SPAM", trusted:false, trustline:"zero-balance trustline exists",
+      reasons:[["bad","Issuer mismatch against the domain's stellar.toml"],["bad","Free-hosting home_domain label"],["bad","Claiming needs a new trustline that locks 0.5 XLM of reserve"]]}
+  ];
+  var ACCTS = {
+    mainnet:[{v:"victim", l:"GDUK…4TZP · sample account with spam claims"},{v:"clean", l:"GBRL…9QWE · sample account, one USDC claim"}],
+    testnet:[{v:"demo", l:"GDEMO…KSTR · seeded testnet demo account"}]
+  };
+  var picked = {cb1:true};
+  var openId = "cb2";
+  var built = false;
+
+  function balances(){
+    if (state.net === "testnet") return TEST;
+    return state.acct === "clean" ? CLEAN : MAIN;
+  }
+  function acctShort(){
+    if (state.net === "testnet") return "GDEMO…KSTR";
+    return state.acct === "clean" ? "GBRL…9QWE" : "GDUK…4TZP";
+  }
+  function badge(v){
+    var cls = (v==="SAFE"||v==="OK"||v==="EXECUTABLE") ? "b-ok" : v==="REVIEW" ? "b-warn" : v==="BEST" ? "b-best" : v==="" ? "b-neu" : "b-bad";
+    return '<span class="badge '+cls+'">'+esc(v)+'</span>';
+  }
+
+  /* ---------------- top bar & tabs ---------------- */
+  function renderAccounts(){
+    var sel = $("acct");
+    sel.innerHTML = ACCTS[state.net].map(function(a){ return '<option value="'+a.v+'">'+esc(a.l)+'</option>'; }).join("");
+    sel.value = state.acct;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("#netSeg button"), function(b){
+    b.addEventListener("click", function(){
+      state.net = b.getAttribute("data-net");
+      state.acct = state.net === "mainnet" ? "victim" : "demo";
+      Array.prototype.forEach.call(document.querySelectorAll("#netSeg button"), function(x){ x.classList.toggle("on", x===b); });
+      picked = state.net === "mainnet" ? {cb1:true} : {tb1:true};
+      openId = state.net === "mainnet" ? "cb2" : "tb2";
+      built = false; state.recovery = false;
+      renderAccounts(); renderAll();
+    });
+  });
+  $("acct").addEventListener("change", function(e){
+    state.acct = e.target.value;
+    picked = state.acct === "clean" ? {cb1:true} : {};
+    openId = null; built = false;
+    renderAll();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("#tabs .tab"), function(b){
+    b.addEventListener("click", function(){
+      state.guard = b.getAttribute("data-guard");
+      Array.prototype.forEach.call(document.querySelectorAll("#tabs .tab"), function(x){ x.classList.toggle("on", x===b); });
+      ["claim","path","signer"].forEach(function(g){ $("view-"+g).hidden = g !== state.guard; });
+      renderStatus();
+    });
+  });
+
+  function renderStatus(){
+    var dot = $("statusDot"), txt = $("statusText");
+    dot.className = "dot";
+    var spam = balances().filter(function(b){ return b.verdict==="SPAM"; }).length;
+    if (state.guard === "claim"){
+      if (spam){ dot.className = "dot warn"; txt.textContent = spam + " SPAM CLAIM" + (spam>1?"S":"") + " PENDING"; }
+      else txt.textContent = "NO SPAM CLAIMS PENDING";
+    } else if (state.guard === "path"){
+      var r = computeRoutes();
+      if (!r.best){ dot.className = "dot bad"; txt.textContent = "NO SAFE ROUTE"; }
+      else if (r.banner){ dot.className = "dot warn"; txt.textContent = "LIQUIDITY WARNING"; }
+      else txt.textContent = "ROUTE CLEAR";
+    } else {
+      if (signerResult().lockout){ dot.className = "dot bad"; txt.textContent = "LOCKOUT DETECTED"; }
+      else txt.textContent = "SIGNER CHANGE SAFE";
+    }
+  }
+
+  /* ---------------- ClaimBait ---------------- */
+  function renderClaim(){
+    var bs = balances();
+    $("claimMeta").textContent = (state.net==="mainnet" ? "horizon.stellar.org" : "horizon-testnet.stellar.org") + " · /claimable_balances?claimant=" + acctShort();
+    $("claimRows").innerHTML = bs.map(function(b){
+      return '<tr class="row'+(openId===b.id?' sel':'')+'" data-id="'+b.id+'">' +
+        '<td><input type="checkbox" data-pick="'+b.id+'"'+(picked[b.id]?' checked':'')+' aria-label="Include '+esc(b.code)+'"></td>' +
+        '<td class="mono"><b>'+esc(b.code)+'</b></td>' +
+        '<td class="num">'+esc(b.amount)+'</td>' +
+        '<td class="mono">'+esc(b.domain)+'</td>' +
+        '<td>'+badge(b.verdict)+'</td></tr>';
+    }).join("");
+    Array.prototype.forEach.call(document.querySelectorAll("#claimRows tr.row"), function(tr){
+      tr.addEventListener("click", function(e){
+        if (e.target && e.target.getAttribute("data-pick")) return;
+        openId = tr.getAttribute("data-id"); renderClaim();
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#claimRows input[data-pick]"), function(cb){
+      cb.addEventListener("change", function(){
+        picked[cb.getAttribute("data-pick")] = cb.checked;
+        openId = cb.getAttribute("data-pick");
+        built = false; renderClaim(); renderStatus();
+      });
+    });
+    renderForensics();
+    renderClaimBar();
+    renderClaimXdr();
+  }
+  function renderForensics(){
+    var b = balances().filter(function(x){ return x.id===openId; })[0];
+    if (!b){
+      $("fAsset").textContent = "";
+      $("fBody").innerHTML = '<p class="note">Click any row to see why it was flagged: issuer home domain, stellar.toml check, StellarExpert blocklist and reserve impact.</p>';
+      return;
+    }
+    $("fAsset").innerHTML = esc(b.code) + " · " + badge(b.verdict);
+    var yn = function(ok, yes, no){ return '<span class="'+(ok?'':'neg')+'">'+(ok?yes:no)+'</span>'; };
+    $("fBody").innerHTML =
+      '<dl class="kv">' +
+      '<dt>Issuer</dt><dd class="mono" title="'+esc(b.issuer)+'">'+esc(b.issuerShort)+'</dd>' +
+      '<dt>Home domain</dt><dd class="mono">'+esc(b.domain)+'</dd>' +
+      '<dt>stellar.toml</dt><dd>'+yn(b.tomlOk, "✓ ", "✗ ")+esc(b.toml)+'</dd>' +
+      '<dt>StellarExpert</dt><dd>'+(b.blocked?'<span class="neg">Listed on blocked domains</span>':'Not listed')+'</dd>' +
+      '<dt>Issuer flags</dt><dd class="mono">'+esc(b.flags)+'</dd>' +
+      '<dt>Your trustline</dt><dd>'+esc(b.trustline)+'</dd>' +
+      '<dt>Reserve if claimed</dt><dd class="mono">'+(b.trusted?'+0.0 XLM (trustline exists)':'<span class="neg">+0.5 XLM locked</span>')+'</dd>' +
+      '</dl><ul class="reasons">' +
+      b.reasons.map(function(r){ return '<li class="'+r[0]+'">'+esc(r[1])+'</li>'; }).join("") +
+      '</ul>';
+  }
+  function chosen(){ return balances().filter(function(b){ return picked[b.id]; }); }
+  function renderClaimBar(){
+    var c = chosen();
+    var newTrust = c.filter(function(b){ return b.trustline === "none"; }).length;
+    var spam = c.filter(function(b){ return b.verdict === "SPAM"; }).length;
+    var drop = $("dropTrust").checked ? balances().filter(function(b){ return b.verdict==="SPAM" && !picked[b.id] && b.trustline.indexOf("zero-balance")===0; }).length : 0;
+    var ops = c.length + newTrust + drop;
+    $("stSel").textContent = c.length;
+    $("stOps").textContent = ops;
+    $("stFee").textContent = ops * 100;
+    $("stRes").textContent = (drop>0 && newTrust===0 ? "−" + (drop*0.5).toFixed(1) : (drop>0 ? "+" + ((newTrust-drop)*0.5).toFixed(1) : "+" + (newTrust*0.5).toFixed(1))) ;
+    $("stSpam").innerHTML = spam ? badge(spam + " SPAM SELECTED") : "";
+    $("buildClaim").disabled = c.length === 0;
+  }
+  function renderClaimXdr(){
+    var out = $("claimXdr");
+    if (!built){
+      $("xdrState").textContent = "NOT BUILT";
+      out.innerHTML = '<span class="m">&gt; tick the balances to claim, then build\n&gt; nothing signed yet</span>';
+      return;
+    }
+    $("xdrState").textContent = "BUILT · AWAITING SIGNATURE";
+    var L = [];
+    L.push('<span class="m">&gt; network: ' + (state.net==="mainnet" ? "Public Global Stellar Network ; September 2015" : "Test SDF Network ; September 2015") + '</span>');
+    L.push('<span class="m">&gt; source: ' + acctShort() + '</span>');
+    var i = 1, reserve = 0;
+    chosen().forEach(function(b){
+      if (b.trustline === "none"){ L.push(i++ + '. <span class="c">changeTrust</span>           ' + esc(b.code) + ':' + b.issuerShort.split(" ")[0] + '  limit=max   <span class="m">(+0.5 XLM reserve)</span>'); reserve += 0.5; }
+      L.push(i++ + '. <span class="g">claimClaimableBalance</span> ' + b.id + '  (' + esc(b.amount) + ' ' + esc(b.code) + ')');
+    });
+    var skipped = balances().filter(function(b){ return b.verdict==="SPAM" && !picked[b.id]; });
+    if ($("dropTrust").checked){
+      skipped.forEach(function(b){
+        if (b.trustline.indexOf("zero-balance")===0){ L.push(i++ + '. <span class="c">changeTrust</span>           ' + esc(b.code) + ':' + b.issuerShort.split(" ")[0] + '  limit=0     <span class="m">(removes zero-balance trustline, frees 0.5 XLM)</span>'); reserve -= 0.5; }
+      });
+    }
+    var left = skipped.filter(function(b){ return !($("dropTrust").checked && b.trustline.indexOf("zero-balance")===0); });
+    if (left.length) L.push('<span class="y">&gt; left unclaimed (no reject operation exists): ' + left.map(function(b){ return esc(b.code); }).join(", ") + '</span>');
+    var ops = i - 1;
+    L.push('<span class="m">&gt; ops ' + ops + ' · fee ' + (ops*100) + ' stroops · reserve delta ' + (reserve<0?"−":"+") + Math.abs(reserve).toFixed(1) + ' XLM · timebounds 180 s</span>');
+    out.innerHTML = L.join("\n");
+  }
+  $("buildClaim").addEventListener("click", function(){ built = true; renderClaimXdr(); });
+  $("dropTrust").addEventListener("change", function(){ renderClaimBar(); renderClaimXdr(); });
+
+  /* ---------------- PathAudit ---------------- */
+  function computeRoutes(){
+    var a = state.amount, mid = 0.412, send = state.mode === "send";
+    function mk(name, path, impact, warn){
+      var f = 1 - impact/100;
+      var out = send ? a * mid * f : a / (mid * f);
+      return {name:name, path:path, out:out, impact:impact, warn:warn};
+    }
+    var routes = [], banner = null, level = "ok";
+    if (a <= 1000){
+      routes = [mk("SDEX order book","XLM → USDC",0.08,null), mk("AMM pool","XLM → USDC (pool)",0.21,null), mk("Multi-hop","XLM → yXLM → USDC",0.34,null)];
+    } else if (a <= 5000){
+      routes = [mk("SDEX order book","XLM → USDC",0.9,null), mk("AMM pool","XLM → USDC (pool)",1.6,null), mk("Multi-hop","XLM → AQUA → USDC",38.0,"Thin pool leg: output far below mid-market")];
+      banner = "Thin liquidity on one route. The multi-hop path loses about 38% against mid-market at this size."; level = "warn";
+    } else {
+      routes = [mk("AMM pool (thin asset)","XLM → BFAB → USDC",-2400,"Absurd quote: tiny pool reserves return an impossible price"), mk("SDEX order book","XLM → USDC",6.8,"Depth runs out before the full size fills"), {name:"Direct + AMM split", path:"no route", out:0, impact:0, warn:"No route found for this size"}];
+      banner = "Fake or thin liquidity detected. The best-looking route quotes an impossible price from a near-empty pool, and one route returns nothing. Kestrel rejects both and keeps the executable SDEX route."; level = "bad";
+    }
+    function usable(r){ return r.out > 0 && r.impact >= 0 && r.impact < 10; }
+    var best = routes.filter(usable).sort(function(x,y){ return send ? y.out - x.out : x.out - y.out; })[0] || null;
+    return {routes:routes, best:best, banner:banner, level:level, mid:mid, usable:usable};
+  }
+  function renderPath(){
+    var send = state.mode === "send";
+    var unit = send ? "XLM" : "USDC";
+    $("pathMeta").textContent = (state.net==="mainnet" ? "horizon.stellar.org" : "horizon-testnet.stellar.org") + " · /paths/" + (send?"strict-send":"strict-receive") + " · mid 0.412 USDC/XLM · illustrative quotes";
+    $("amtLbl").textContent = "SIZE · " + fmt(state.amount,0) + " " + unit;
+    if (document.activeElement !== $("amt")) $("amt").value = state.amount;
+    $("amtRange").value = Math.min(10000, state.amount);
+    Array.prototype.forEach.call(document.querySelectorAll("#presets button"), function(b){ b.classList.toggle("on", Number(b.getAttribute("data-a")) === state.amount); });
+    var r = computeRoutes();
+    $("liqBanner").innerHTML = r.banner ? '<div class="banner '+r.level+'"><b>'+(r.level==="bad"?"FAKE / THIN LIQUIDITY":"THIN LIQUIDITY")+'</b><span>'+esc(r.banner)+'</span></div>'
+      : '<div class="banner ok"><b>LIQUIDITY OK</b><span>All three routes fill close to mid-market at this size.</span></div>';
+    $("routes").innerHTML = r.routes.map(function(x){
+      var ok = r.usable(x);
+      var isBest = r.best && r.best.name === x.name;
+      var v = x.out === 0 ? "NO ROUTE" : ok ? (isBest ? "BEST" : "EXECUTABLE") : "REJECTED";
+      var w = Math.min(100, Math.max(0, x.impact) * (Math.abs(x.impact) > 50 ? 0.04 : 2.5) + (x.out>0 ? 1 : 0));
+      var mcls = ok ? (x.impact > 3 ? "warn" : "") : "bad";
+      return '<div class="route'+(isBest?' best':(!ok?' rej':''))+'">' +
+        '<div class="top"><span class="nm">'+esc(x.name)+'</span>'+badge(v)+'</div>' +
+        '<div class="pth">'+esc(x.path)+'</div>' +
+        '<div class="big">'+(x.out>0?fmt(x.out,2):"—")+' <small>'+(send?"USDC out":"XLM in")+'</small></div>' +
+        '<div class="imp"><span>Price impact vs mid</span><span class="mono">'+(x.out>0?fmt(x.impact,2)+"%":"n/a")+'</span></div>' +
+        '<div class="meter"><i class="'+mcls+'" style="width:'+w+'%"></i></div>' +
+        (x.warn ? '<div class="note">'+esc(x.warn)+'</div>' : '') +
+        '</div>';
+    }).join("");
+    $("chosenRoute").innerHTML = "Chosen route: <b>" + (r.best ? esc(r.best.name) : "none executable") + "</b>";
+    $("execSwap").disabled = !r.best || state.amount <= 0;
+    var L = [];
+    if (r.best){
+      L.push(send
+        ? '&gt; <span class="c">pathPaymentStrictSend</span>  sendAmount=' + fmt(state.amount,7) + ' XLM  destMin=' + fmt(r.best.out*0.99,7) + ' USDC'
+        : '&gt; <span class="c">pathPaymentStrictReceive</span>  destAmount=' + fmt(state.amount,7) + ' USDC  sendMax=' + fmt(r.best.out*1.01,7) + ' XLM');
+      L.push('<span class="m">&gt; route: ' + esc(r.best.path) + ' (' + esc(r.best.name) + ')</span>');
+      L.push('<span class="m">&gt; guard: destMin / sendMax 1% from the audited quote; a worse fill fails instead of settling badly</span>');
+    } else {
+      L.push('<span class="r">&gt; no executable route at this size</span>');
+      L.push('<span class="m">&gt; signing disabled</span>');
+    }
+    $("pathXdr").innerHTML = L.join("\n");
+  }
+  function setAmount(v){
+    v = Number(v); if (!isFinite(v) || v < 0) v = 0;
+    state.amount = Math.min(20000, v); renderPath(); renderStatus();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("#modeSeg button"), function(b){
+    b.addEventListener("click", function(){
+      state.mode = b.getAttribute("data-mode");
+      Array.prototype.forEach.call(document.querySelectorAll("#modeSeg button"), function(x){ x.classList.toggle("on", x===b); });
+      renderPath();
+    });
+  });
+  $("amt").addEventListener("input", function(e){ setAmount(e.target.value); });
+  $("amtRange").addEventListener("input", function(e){ setAmount(e.target.value); });
+  Array.prototype.forEach.call(document.querySelectorAll("#presets button"), function(b){
+    b.addEventListener("click", function(){ setAmount(b.getAttribute("data-a")); });
+  });
+  $("execSwap").addEventListener("click", function(){
+    var r = computeRoutes(); if (!r.best) return;
+    var n = state.receipts.length + 1;
+    var slip = 0.0006 + (n % 3) * 0.0004;
+    var send = state.mode === "send";
+    var actual = send ? r.best.out * (1 - slip) : r.best.out * (1 + slip);
+    state.receipts.unshift({n:n, net:state.net, mode:state.mode, amount:state.amount, route:r.best.name, quoted:r.best.out, actual:actual, bps:-Math.round(slip*10000), hash:hash(state.net+n+state.amount+state.mode)});
+    renderReceipts();
+  });
+  $("clearRcpt").addEventListener("click", function(){ state.receipts = []; renderReceipts(); });
+  function renderReceipts(){
+    if (!state.receipts.length){
+      $("rcptRows").innerHTML = '<tr><td colspan="9" style="color:var(--muted)">No receipts yet. Execute a swap to record the first audit receipt.</td></tr>';
+      return;
+    }
+    $("rcptRows").innerHTML = state.receipts.map(function(x){
+      return '<tr><td class="mono">'+x.n+'</td><td class="mono">'+x.net+'</td><td class="mono">'+(x.mode==="send"?"strict-send":"strict-receive")+'</td>' +
+        '<td class="num">'+fmt(x.amount,0)+' '+(x.mode==="send"?"XLM":"USDC")+'</td><td>'+esc(x.route)+'</td>' +
+        '<td class="num">'+fmt(x.quoted,4)+'</td><td class="num">'+fmt(x.actual,4)+'</td>' +
+        '<td class="num'+(x.bps<0?' neg':'')+'">'+x.bps+' bps</td>' +
+        '<td class="mono" title="'+x.hash+'">'+x.hash.slice(0,8)+'…'+x.hash.slice(-6)+'</td></tr>';
+    }).join("");
+  }
+
+  /* ---------------- SignerCheck ---------------- */
+  var FIELDS = [["master","Master key weight"],["a","Co-signer A weight"],["b","Co-signer B weight (0 removes)"],["low","Low threshold"],["med","Medium threshold"],["high","High threshold"]];
+  var cur = {master:1, a:1, b:1, low:0, med:2, high:2};
+  var prop = {master:1, a:1, b:0, low:0, med:2, high:3};
+  function buildSliders(host, obj, onChange){
+    host.innerHTML = FIELDS.map(function(f){
+      return '<div class="sl"><span class="lbl">'+f[1]+'</span>' +
+        '<input type="range" min="0" max="10" step="1" value="'+obj[f[0]]+'" data-k="'+f[0]+'" aria-label="'+f[1]+'">' +
+        '<input type="number" min="0" max="255" step="1" value="'+obj[f[0]]+'" data-k="'+f[0]+'" aria-label="'+f[1]+' value"></div>';
+    }).join("");
+    Array.prototype.forEach.call(host.querySelectorAll("input"), function(inp){
+      inp.addEventListener("input", function(){
+        var k = inp.getAttribute("data-k");
+        var v = Math.max(0, Math.min(255, Math.round(Number(inp.value) || 0)));
+        obj[k] = v;
+        Array.prototype.forEach.call(host.querySelectorAll('input[data-k="'+k+'"]'), function(o){ if (o !== inp) o.value = v; });
+        if (inp.type === "range"){ var sib = host.querySelector('input[type=number][data-k="'+k+'"]'); if (sib) sib.value = v; }
+        onChange();
+      });
+    });
+  }
+  function syncSliders(host, obj){
+    Array.prototype.forEach.call(host.querySelectorAll("input"), function(inp){ inp.value = obj[inp.getAttribute("data-k")]; });
+  }
+  function matrix(s){
+    var ws = [s.master, s.a, s.b].filter(function(w){ return w > 0; }).sort(function(x,y){ return y - x; });
+    var total = ws.reduce(function(p,c){ return p + c; }, 0);
+    var top2 = (ws[0]||0) + (ws[1]||0);
+    var reach = function(th){ return th === 0 || total >= th; };
+    return {total:total, low:reach(s.low), med:reach(s.med), high:reach(s.high), pairOk: s.high === 0 || top2 >= s.high};
+  }
+  function signerResult(){
+    var c = matrix(cur), p = matrix(prop);
+    return {c:c, p:p, lockout: !p.high, weaker: c.high && p.high && !p.pairOk && c.pairOk, payBlockedAfter: c.med && !p.med};
+  }
+  function renderSigner(){
+    var r = signerResult();
+    var al = $("lockAlert");
+    if (r.lockout){
+      al.innerHTML = '<div class="alert bad"><span class="tag">LOCKOUT DETECTED</span><p>After this change the remaining signer weights add up to <b class="mono">'+r.p.total+'</b>, below the high threshold of <b class="mono">'+prop.high+'</b>. Nobody could ever sign another SetOptions or AccountMerge, so the signer setup would be frozen for good. Signing is blocked.</p></div>';
+    } else if (r.weaker){
+      al.innerHTML = '<div class="alert warn"><span class="tag">ADMIN CONTROL NARROWS</span><p>The account stays recoverable, but no single pair of signers can reach the high threshold any more. Confirm this is intended.</p></div>';
+    } else if (r.payBlockedAfter){
+      al.innerHTML = '<div class="alert warn"><span class="tag">PAYMENTS BLOCKED</span><p>No lockout, but after this change the signers cannot reach the medium threshold, so the account could not pay or swap.</p></div>';
+    } else {
+      al.innerHTML = '<div class="alert ok"><span class="tag">NO LOCKOUT</span><p>After this change the signer weights still reach the high threshold, so the signer setup can be changed again later.</p></div>';
+    }
+    var rows = [
+      ["Claim balances, bump sequence", "low · " + cur.low + " → " + prop.low, r.c.low, r.p.low],
+      ["Can pay, swap, change trust", "medium · " + cur.med + " → " + prop.med, r.c.med, r.p.med],
+      ["Can edit signers / set options / merge", "high · " + cur.high + " → " + prop.high, r.c.high, r.p.high]
+    ];
+    $("matrix").innerHTML = rows.map(function(x){
+      return '<tr><td>'+x[0]+'</td><td class="mono">'+x[1]+'</td><td>'+badge(x[2]?"OK":"BLOCKED")+'</td><td>'+badge(x[3]?"OK":"BLOCKED")+'</td></tr>';
+    }).join("") + '<tr><td>Total usable signer weight</td><td class="mono">—</td><td class="mono">'+r.c.total+'</td><td class="mono">'+r.p.total+'</td></tr>';
+
+    var names = [["masterWeight","master"],["signer A","a"],["signer B","b"],["lowThreshold","low"],["medThreshold","med"],["highThreshold","high"]];
+    var D = ['<span class="m">  field          current   proposed</span>'];
+    names.forEach(function(n){
+      var ch = cur[n[1]] !== prop[n[1]];
+      var line = "  " + n[0].padEnd(15) + String(cur[n[1]]).padEnd(10) + String(prop[n[1]]) + (ch ? "   ~" : "");
+      D.push(ch ? '<span class="y">'+line+'</span>' : line);
+    });
+    D.push(r.lockout ? '<span class="r">&gt; verdict: BLOCK (lockout)</span>' : '<span class="g">&gt; verdict: OK to sign with high-threshold weight</span>');
+    $("sigDiff").innerHTML = D.join("\n");
+
+    $("genRecovery").disabled = r.lockout || !r.c.high;
+    if (state.recovery && !r.lockout){
+      $("recState").textContent = "BUILT · READY FOR CURRENT SIGNERS";
+      $("recXdr").innerHTML = [
+        '<span class="m">&gt; source: treasury account · seqNum: current + 1000 (reserved recovery slot)</span>',
+        '<span class="m">&gt; preconditions: minSeqNum = current sequence · no timebounds (store offline until needed)</span>',
+        '1. <span class="c">setOptions</span> masterWeight=' + cur.master + ' low=' + cur.low + ' med=' + cur.med + ' high=' + cur.high,
+        '2. <span class="c">setOptions</span> signer=A weight=' + cur.a,
+        '3. <span class="c">setOptions</span> signer=B weight=' + cur.b,
+        '<span class="m">&gt; required signatures: combined weight ≥ current high threshold (' + cur.high + ')</span>',
+        '<span class="m">&gt; xdr: AAAAAgAAAA' + hash("recovery"+JSON.stringify(cur)).slice(0,32) + '… (illustrative)</span>'
+      ].join("\n");
+    } else {
+      state.recovery = false;
+      $("recState").textContent = r.lockout ? "BLOCKED · FIX THE PROPOSED CHANGE FIRST" : "NOT GENERATED";
+      $("recXdr").innerHTML = '<span class="m">&gt; generate the recovery envelope before applying any signer change</span>';
+    }
+  }
+  function signerChanged(){ state.recovery = false; renderSigner(); renderStatus(); }
+  buildSliders($("curSliders"), cur, function(){ renderSigner(); renderStatus(); });
+  buildSliders($("propSliders"), prop, signerChanged);
+  Array.prototype.forEach.call(document.querySelectorAll("#sigPresets button"), function(b){
+    b.addEventListener("click", function(){
+      var p = b.getAttribute("data-p");
+      if (p === "lock") prop = {master:cur.master, a:cur.a, b:0, low:cur.low, med:cur.med, high:cur.high + 1};
+      else if (p === "master0") prop = {master:0, a:cur.a, b:cur.b, low:cur.low, med:cur.med, high:cur.a + cur.b + 1};
+      else prop = {master:cur.master, a:cur.a, b:cur.b, low:cur.low, med:cur.med, high:cur.high};
+      syncSliders($("propSliders"), prop);
+      signerChanged();
+    });
+  });
+  $("genRecovery").addEventListener("click", function(){ state.recovery = true; renderSigner(); });
+
+  function renderAll(){ renderClaim(); renderPath(); renderSigner(); renderStatus(); }
+  renderAccounts();
+  renderAll();
+  // demo defaults so the first view shows the checks working
+  built = true; renderClaimXdr();
+})();
+</script>
+</body>
+</html>
