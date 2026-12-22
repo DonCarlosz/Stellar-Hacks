@@ -319,6 +319,11 @@ export function scoreClaimableBalance(input) {
     if (exact) {
       tomlStatus = "vouches";
       notes.push({ signal: "tomlVouches", tone: "ok", detail: "stellar.toml on " + homeDomain + " lists " + code + " with this exact issuer" });
+      if (!canonicalEntry) {
+        // Day 6 note: a spam issuer on its own custom domain can serve a stellar.toml
+        // that lists itself. Vouching is not proof of legitimacy; the score is unchanged.
+        notes.push({ signal: "tomlSelfVouched", tone: "neutral", detail: "The issuer controls " + homeDomain + " and can publish this stellar.toml itself, so vouching alone does not prove the asset is legitimate" });
+      }
     } else if (sameCode.length > 0) {
       tomlStatus = "issuer_mismatch";
       add("issuerMismatch", SCORE_WEIGHTS.issuerMismatch, "stellar.toml on " + homeDomain + " lists " + code + " with a different issuer (" + sameCode.map((c) => c.issuer.slice(0, 6) + "…" + c.issuer.slice(-4)).join(", ") + ")");

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
 import PermissionMatrix from "./PermissionMatrix.jsx";
 import XdrInspector from "./XdrInspector.jsx";
-import { getAccount, horizonUrl } from "../core/horizon.js";
+import { getAccount, horizonUrl, describeHorizonError, horizonErrorKind } from "../core/horizon.js";
 import { signAndSubmit, signWithFreighter } from "../lib/freighter.js";
 import {
-  readSignerState, simulateSignerChange, cloneState, isByte, isValidSignerKey, signerTypeFromKey, SPECIAL_SIGNER_TYPES,
+  readSignerState, simulateSignerChange, cloneState, recoverySlotStatus, isByte, isValidSignerKey, signerTypeFromKey, SPECIAL_SIGNER_TYPES,
 } from "../core/signercheck.js";
 import { buildSetOptionsTx, buildRecoveryTx, decodeTx } from "../core/xdr.js";
 
@@ -111,7 +111,7 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
       })
       .catch((err) => {
         if (run !== runRef.current) return;
-        setLoad({ status: "error", message: "Could not read Horizon: " + (err && err.message ? err.message : "unknown error") });
+        setLoad({ status: "error", kind: horizonErrorKind(err), message: describeHorizonError(err, network, "this account's signers") });
         setProposal(null);
       });
   }, [network, id, refresh]);
@@ -237,7 +237,8 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
       const sequence = await freshSequence();
       const fromState = sim.after;
       const res = buildRecoveryTx({ network, account: { accountId: id, sequence }, savedState: state, currentSequence: sequence, fromState });
-      const passed = BigInt(sequence) >= BigInt(res.seqNum);
+      const slot = recoverySlotStatus(sequence, res);
+      const passed = slot.status === "passed";
       setRecovery({ network, filenamePrefix: "kestrel-recovery", parts: [res], minSeqNum: res.minSeqNum, seqNum: res.seqNum, passed, sequence });
     } catch (err) {
       setRecovery(null);
@@ -309,10 +310,15 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
               <div className="presets mt center"><button type="button" data-sample="multisig" onClick={() => onUseAccount && onUseAccount(SAMPLE_MULTISIG[network])}>Use sample {network} multisig {short(SAMPLE_MULTISIG[network], 6)}</button></div>
             </div>
           ) : null}
-          {load.status === "loading" ? <div className="empty" data-state="loading">Reading account signers from {host}…</div> : null}
+          {load.status === "loading" ? <div className="empty" data-state="loading"><span className="spinner" aria-hidden="true" />Reading account signers from {host}… Slow Horizon responses are retried automatically.</div> : null}
           {load.status === "invalid" ? <div className="empty bad" data-state="invalid">Not a valid Stellar public key (G...).</div> : null}
           {load.status === "unfunded" ? <div className="empty bad" data-state="unfunded">This account does not exist on {network} (not funded).</div> : null}
-          {load.status === "error" ? <div className="empty bad" data-state="error">{load.message}</div> : null}
+          {load.status === "error" ? (
+            <div className="empty bad statebox" data-state="error" data-error-kind={load.kind || "unknown"} role="alert">
+              <div>{load.message}</div>
+              <button type="button" className="btn sm" data-retry="signer" onClick={() => setRefresh((n) => n + 1)}>Retry</button>
+            </div>
+          ) : null}
         </div>
       ) : (
         <>

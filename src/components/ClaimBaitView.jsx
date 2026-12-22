@@ -5,7 +5,7 @@ import XdrInspector from "./XdrInspector.jsx";
 import { scanClaimables } from "../lib/claimbaitScan.js";
 import { planBatchClaim } from "../core/claimbait.js";
 import { buildBatchClaimTx } from "../core/xdr.js";
-import { getAccount, horizonUrl } from "../core/horizon.js";
+import { getAccount, horizonUrl, describeHorizonError } from "../core/horizon.js";
 import { explorerTxUrl } from "../core/networks.js";
 import { signAndSubmit } from "../lib/freighter.js";
 
@@ -125,7 +125,13 @@ export default function ClaimBaitView({ network, account, wallet, walletMismatch
 
   let body;
   if (scan.status === "idle") body = <div className="empty">Paste any G... account in the top bar to scan its pending claimable balances on {network}.</div>;
-  else if (scan.status === "loading") body = <div className="empty" data-state="loading">Scanning {short(trimmed)} on {network}…</div>;
+  else if (scan.status === "loading") body = <div className="empty" data-state="loading"><span className="spinner" aria-hidden="true" />Scanning {short(trimmed)} on {network}… Slow Horizon responses are retried automatically.</div>;
+  else if (scan.status === "error") body = (
+    <div className="empty bad statebox" data-state="error" data-error-kind={scan.kind || "unknown"} role="alert">
+      <div>{scan.message}</div>
+      <button type="button" className="btn sm" data-retry="claim" onClick={() => setRescan((n) => n + 1)}>Retry scan</button>
+    </div>
+  );
   else if (scan.status !== "ok") body = <div className={"empty" + (scan.status === "empty" ? "" : " bad")} data-state={scan.status} role="status">{scan.message}</div>;
   else {
     body = (

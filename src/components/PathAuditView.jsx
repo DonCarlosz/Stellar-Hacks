@@ -4,7 +4,7 @@ import XdrInspector from "./XdrInspector.jsx";
 import { scanPathAudit, defaultPair, validateAsset, validateAmount, normalizeAmount, isNativeAsset } from "../lib/pathauditScan.js";
 import { applyLimit, reconcileReceipt } from "../core/pathaudit.js";
 import { buildPathPaymentTx } from "../core/xdr.js";
-import { getAccount, getTransactionDetails, horizonUrl } from "../core/horizon.js";
+import { getAccount, getTransactionDetails, horizonUrl, describeHorizonError } from "../core/horizon.js";
 import { signAndSubmit } from "../lib/freighter.js";
 import ReceiptTable from "./ReceiptTable.jsx";
 import { loadReceipts, addReceipt, clearReceipts, numberedReceipts } from "../lib/receipts.js";
@@ -184,7 +184,7 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
       const delta = receipt.deltaBps === null ? "delta n/a" : "delta " + (receipt.deltaBps > 0 ? "+" : "") + receipt.deltaBps + " bps";
       setRcptMsg({ level: receipt.status === "FILLED" ? "ok" : "warn", text: "Recorded " + receipt.status + " receipt for " + hash.slice(0, 8) + "…: quoted " + (receipt.quoted ?? "n/a") + ", actual " + (receipt.actual ?? "none (failed)") + ", " + delta + "." });
     } catch (err) {
-      setRcptMsg({ level: "bad", text: "Could not reconcile: " + (err && err.message ? err.message : "unknown error") });
+      setRcptMsg({ level: "bad", text: err && (err.status !== undefined || err.kind) ? describeHorizonError(err, network, "that transaction") : "Could not reconcile: " + (err && err.message ? err.message : "unknown error") });
     } finally {
       setRcptBusy(false);
     }
@@ -358,9 +358,14 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
             </div>
           </div>
 
-          {scan.status === "loading" ? <div className="empty" data-state="loading">Reading live routes from {host}…</div> : null}
+          {scan.status === "loading" ? <div className="empty" data-state="loading"><span className="spinner" aria-hidden="true" />Reading live routes from {host}… Slow Horizon responses are retried automatically.</div> : null}
           {scan.status === "invalid" ? <div className="empty bad" data-state="invalid" role="status">{scan.message}</div> : null}
-          {scan.status === "error" ? <div className="empty bad" data-state="error" role="status">{scan.message}</div> : null}
+          {scan.status === "error" ? (
+            <div className="empty bad statebox" data-state="error" data-error-kind={scan.kind || "unknown"} role="alert">
+              <div>{scan.message}</div>
+              <button type="button" className="btn sm" data-retry="path" onClick={() => setRefresh((n) => n + 1)}>Retry</button>
+            </div>
+          ) : null}
 
           {audit && banner ? (
             <div className={"banner " + bannerCls} data-banner={banner.level} role="status"><b>{banner.title}</b><span>{banner.text}</span></div>

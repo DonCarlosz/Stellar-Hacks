@@ -1,7 +1,7 @@
 // ClaimBait live scan: reads Horizon + /api/toml + /api/blocklist and feeds the
 // pure engine in src/core/claimbait.js. Read-only; never signs or submits.
 import { StrKey } from "@stellar/stellar-sdk";
-import { getAccount, getClaimableBalances } from "../core/horizon.js";
+import { getAccount, getClaimableBalances, describeHorizonError, horizonErrorKind } from "../core/horizon.js";
 import { evaluateClaimables, splitAsset, isPoolShareAsset } from "../core/claimbait.js";
 import { getToml, getBlocklist } from "./api.js";
 
@@ -35,7 +35,12 @@ export async function scanClaimables(network, accountId, { now = Date.now(), max
   try {
     [account, balances] = await Promise.all([getAccount(network, id), getClaimableBalances(network, id)]);
   } catch (err) {
-    return { status: "error", message: "Could not read Horizon: " + (err && err.message ? err.message : "unknown error") };
+    return {
+      status: "error",
+      kind: horizonErrorKind(err),
+      retryable: true,
+      message: describeHorizonError(err, network, "this account's pending claimable balances"),
+    };
   }
   if (!account) {
     return { status: "unfunded", message: "This account does not exist on " + network + " (not funded), so it cannot claim anything.", balances: balances || [] };

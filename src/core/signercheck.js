@@ -422,3 +422,21 @@ export function parseSetOptionsXdr(xdrB64, network, currentState) {
   void xdr;
   return { changes, unsupported, source: tx.source, sequence: String(tx.sequence), network: net, operations: tx.operations.length };
 }
+
+/**
+ * Day 6 (spec 9.3 edge case): a recovery envelope with minSeqNum / seqNum is valid
+ * while minSeqNum <= account sequence < seqNum. bumpSequence can push the account
+ * sequence to or past seqNum, after which the envelope can never be applied.
+ */
+export function recoverySlotStatus(currentSequence, { minSeqNum, seqNum }) {
+  const n = BigInt(currentSequence);
+  const lo = BigInt(minSeqNum);
+  const hi = BigInt(seqNum);
+  if (n >= hi) {
+    return { status: "passed", valid: false, warning: "The account sequence " + n + " is at or past the recovery seqNum " + hi + " (for example after bumpSequence); this envelope can no longer be used." };
+  }
+  if (n < lo) {
+    return { status: "not_yet", valid: false, warning: "The account sequence " + n + " is below the recovery minSeqNum " + lo + "." };
+  }
+  return { status: "valid", valid: true, warning: null };
+}

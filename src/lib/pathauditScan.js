@@ -2,7 +2,7 @@
 // and feeds the pure engine in src/core/pathaudit.js. Read-only; never signs or submits.
 import { StrKey } from "@stellar/stellar-sdk";
 import {
-  getAccount, getStrictSendPaths, getStrictReceivePaths, getOrderBook, getLiquidityPools, getFeeStats,
+  getAccount, getStrictSendPaths, getStrictReceivePaths, getOrderBook, getLiquidityPools, getFeeStats, describeHorizonError, horizonErrorKind,
 } from "../core/horizon.js";
 import { evaluateRoutes, midRate, poolMidRate, sameAsset, normalizeAsset } from "../core/pathaudit.js";
 
@@ -120,6 +120,12 @@ export async function scanPathAudit(network, { mode, sourceAsset, destinationAss
       scannedAt: new Date().toISOString(),
     };
   } catch (err) {
-    return { ...out, status: "error", message: "Could not read Horizon: " + (err && err.message ? err.message : "unknown error") };
+    return {
+      ...out,
+      status: "error",
+      kind: horizonErrorKind(err),
+      retryable: true,
+      message: describeHorizonError(err, network, "live routes for this swap"),
+    };
   }
 }

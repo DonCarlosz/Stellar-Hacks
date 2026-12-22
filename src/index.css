@@ -254,3 +254,50 @@ table.signers { width: 100%; }
 .xdr-sub-row a { color: var(--ok); text-decoration: underline; word-break: break-all; }
 .msg.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok); }
 .msg.ok a { color: var(--ok); text-decoration: underline; }
+
+/* Day 6: 375px mobile pass, retry states and loading/error polish */
+.panel, .stack > *, .grid-claim > *, .two > *, .grid-signer > *, .routes > * { min-width: 0; }
+.tablewrap { max-width: 100%; -webkit-overflow-scrolling: touch; }
+.phead .meta, .phead h2 { min-width: 0; overflow-wrap: anywhere; }
+.statebox { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.statebox .btn { align-self: center; }
+.spinner { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border: 2px solid var(--line); border-top-color: var(--cobalt); border-radius: 50%; vertical-align: -1px; animation: kspin .8s linear infinite; }
+@keyframes kspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+@media (max-width: 900px) {
+  .tabs, .grid-claim, .two, .routes { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1000px) { .grid-signer, .sliders { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 600px) {
+  .wrap { padding: 10px 8px 28px; }
+  .topbar { gap: 12px; padding: 12px; }
+  .topbar .ctl { flex: 1 1 100%; min-width: 0; }
+  .topbar .brand { flex: 1 1 100%; margin-right: 0; }
+  .acct-row { flex-wrap: wrap; }
+  .acct-input { flex: 1 1 180px; width: auto; min-width: 0; }
+  .quick { flex-wrap: wrap; }
+  .seg { align-self: flex-start; }
+  .wallet-row { flex-wrap: wrap; }
+  .tabs { gap: 8px; margin: 12px 0; }
+  .tab { padding: 9px 12px; }
+  .tab .d { display: none; }
+  .phead, .pbody, .actionbar { padding-left: 12px; padding-right: 12px; }
+  .kv, .kv-forensic { grid-template-columns: minmax(0, 104px) minmax(0, 1fr); }
+  .stats { gap: 8px 14px; }
+  .actions { gap: 10px; }
+  .actions .btn, .actionbar .btn { max-width: 100%; }
+  .controls { gap: 12px; }
+  .field { max-width: 100%; min-width: 0; }
+  .assetrow { flex-wrap: wrap; max-width: 100%; }
+  .issuer-input { flex: 1 1 160px; width: auto; min-width: 0; }
+  .amt-input, .tol-input.wide, .hash-input { max-width: 100%; }
+  .banner { flex-wrap: wrap; gap: 6px 10px; }
+  .alert { flex-wrap: wrap; }
+  .xdrhead { flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
+  .xdr { padding: 10px 12px; font-size: 11.5px; }
+  th, td { padding-left: 9px; padding-right: 9px; }
+  .addsigner { flex-wrap: wrap; }
+  .foot { font-size: 10.5px; }
+}
