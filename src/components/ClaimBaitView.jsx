@@ -5,7 +5,9 @@ import XdrInspector from "./XdrInspector.jsx";
 import { scanClaimables } from "../lib/claimbaitScan.js";
 import { planBatchClaim } from "../core/claimbait.js";
 import { buildBatchClaimTx } from "../core/xdr.js";
-import { horizonUrl } from "../core/horizon.js";
+import { getAccount, horizonUrl } from "../core/horizon.js";
+import { explorerTxUrl } from "../core/networks.js";
+import { signAndSubmit } from "../lib/freighter.js";
 
 function short(a, n = 6) {
   return a ? a.slice(0, n) + "…" + a.slice(-n) : "no account";
@@ -24,17 +26,20 @@ function signed(x) {
   return (n < 0 ? "−" : "+") + t;
 }
 
-export default function ClaimBaitView({ network, account }) {
+export default function ClaimBaitView({ network, account, wallet, walletMismatch }) {
   const [scan, setScan] = useState({ status: "idle" });
   const [selected, setSelected] = useState({});
   const [openId, setOpenId] = useState(null);
   const [cleanup, setCleanup] = useState(false);
   const [built, setBuilt] = useState(null);
   const [buildError, setBuildError] = useState(null);
+  const [signing, setSigning] = useState(false);
+  const [submitNotice, setSubmitNotice] = useState(null);
   const [rescan, setRescan] = useState(0);
   const runRef = useRef(0);
 
   const trimmed = String(account || "").trim();
+  useEffect(() => { setSubmitNotice(null); }, [network, trimmed]);
 
   // Scan whenever network/account changes. Switching network resets everything.
   useEffect(() => {
@@ -99,6 +104,7 @@ export default function ClaimBaitView({ network, account }) {
       });
       setBuilt({
         network,
+        filenamePrefix: "kestrel-claim",
         parts: res.transactions,
         reserveDeltaXlm: plan.reserveDeltaXlm,
         plan,
@@ -153,6 +159,57 @@ export default function ClaimBaitView({ network, account }) {
   }
 
   const canBuild = !!plan && plan.operations.length > 0;
+  const canSign = canBuild && !(plan && plan.blocked) && !walletMismatch && !signing;
+
+  async function signAndSubmitClaim() {
+    setBuildError(null);
+    setSubmitNotice(null);
+    if (!canSign) return;
+    setSigning(true);
+    try {
+      const fresh = await getAccount(network, trimmed);
+      if (!fresh) throw new Error("account not found on " + network);
+      const res = buildBatchClaimTx({
+        network,
+        account: { accountId: trimmed, sequence: fresh.sequence },
+        plan,
+      });
+      const submittedParts = [];
+      for (const part of res.transactions) {
+        const sub = await signAndSubmit({
+          xdr: part.xdr,
+          network,
+          address: (wallet && wallet.connected && wallet.address) || trimmed,
+        });
+        submittedParts.push({
+          ...part,
+          signedXdr: sub.signedXdr,
+          submittedHash: sub.hash,
+          ledger: sub.ledger,
+        });
+      }
+      setBuilt({
+        network,
+        state: "SUBMITTED",
+        filenamePrefix: "kestrel-claim",
+        parts: submittedParts,
+        reserveDeltaXlm: plan.reserveDeltaXlm,
+        plan,
+        blockers: [],
+        warnings: plan.warnings,
+      });
+      setSubmitNotice({
+        hashes: submittedParts.map((p) => p.submittedHash),
+        network,
+      });
+      // Refresh pending balances so claimed rows disappear.
+      setRescan((n) => n + 1);
+    } catch (err) {
+      setBuildError("Signing / submission failed: " + (err && err.message ? err.message : "unknown error"));
+    } finally {
+      setSigning(false);
+    }
+  }
 
   return (
     <section id="view-claim" className="stack" role="tabpanel" aria-labelledby="tab-claim" data-panel="claim" data-scan={scan.status}>
@@ -179,7 +236,8 @@ export default function ClaimBaitView({ network, account }) {
             </div>
             <div className="actions">
               <label className="switch"><input type="checkbox" id="dropTrust" checked={cleanup} onChange={(e) => toggleCleanup(e.target.checked)} disabled={scan.status !== "ok"} /> Also remove zero-balance trustlines of spam assets</label>
-              <button type="button" className="btn" id="buildClaim" onClick={build} disabled={!canBuild}>Build safe batch claim XDR</button>
+              <button type="button" className="btn ghost" id="buildClaim" onClick={build} disabled={!canBuild}>Build safe batch claim XDR</button>
+              <button type="button" className="btn" id="signClaim" onClick={signAndSubmitClaim} disabled={!canSign} title={walletMismatch ? "Blocked: Freighter network mismatch" : ""}>{signing ? "Signing…" : "Sign & submit with Freighter"}</button>
             </div>
           </div>
           {plan && (plan.warnings.length > 0 || (plan.blocked && plan.blockers.some((b) => b !== "Nothing selected")) || (cleanup && plan.removedTrustlines === 0)) ? (
@@ -188,6 +246,17 @@ export default function ClaimBaitView({ network, account }) {
               {plan.warnings.map((w, i) => <div key={"w" + i} className="msg warn" data-warning>{w}</div>)}
               {cleanup && plan.removedTrustlines === 0 ? <div className="msg" data-cleanup-none>No zero-balance spam trustlines to remove. Unwanted balances are left unclaimed; Stellar has no reject operation.</div> : null}
               {cleanup && plan.removedTrustlines > 0 ? <div className="msg" data-cleanup>Removing {plan.removedTrustlines} zero-balance spam trustline(s): {plan.removedAssets.join(", ")}</div> : null}
+            </div>
+          ) : null}
+          {submitNotice ? (
+            <div className="planmsgs" data-claim-submitted>
+              <div className="msg ok">
+                Batch claim confirmed on {submitNotice.network}.{" "}
+                {submitNotice.hashes.map((h) => (
+                  <a key={h} href={explorerTxUrl(submitNotice.network, h)} target="_blank" rel="noreferrer" className="mono">{h.slice(0, 10)}…{h.slice(-6)}</a>
+                ))}
+                {" "}· Pending list refreshed.
+              </div>
             </div>
           ) : null}
           {buildError ? <div className="planmsgs"><div className="msg bad">{buildError}</div></div> : null}

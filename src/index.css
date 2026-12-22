@@ -38,7 +38,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: var(--ink); color: #fff; }
 .acct-row { display: flex; gap: 6px; align-items: stretch; }
-.acct-input { border: 1px solid var(--line); background: #fff; padding: 7px 10px; font-family: var(--mono); font-size: 12px; width: 300px; max-width: 100%; }
+.acct-input { border: 1px solid var(--line); background: #fff; padding: 7px 10px; font-family: var(--mono); font-size: 12px; width: 240px; max-width: 100%; }
 .acct-input.invalid { border-color: var(--bad); }
 .acct-hint { font-family: var(--mono); font-size: 10.5px; color: var(--muted); min-height: 14px; }
 .acct-hint.bad { color: var(--bad); }
@@ -236,3 +236,21 @@ table.signers { width: 100%; }
 .xdr .g { color: #6ee7b7; }
 .inline-xdr .panel { border: 0; border-top: 1px solid var(--line); }
 @media (max-width: 1000px) { .grid-signer, .sliders { grid-template-columns: 1fr; } }
+
+/* Day 5: Freighter wallet header, mismatch banner, XDR inspector actions */
+.wallet-row { display: flex; gap: 6px; align-items: center; }
+.wallet-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--line); background: #fff; font-size: 12px; }
+.wallet-pill.bad { border-color: var(--bad); background: var(--bad-bg); color: var(--bad); }
+.wallet-net { font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; padding: 1px 5px; border: 1px solid var(--line); background: var(--bg); color: var(--ink2); }
+.wallet-pill.bad .wallet-net { border-color: var(--bad); color: var(--bad); background: #fff; }
+.btn.sm { padding: 6px 10px; font-size: 12px; }
+.net-mismatch { margin-bottom: 14px; }
+.xdrhead-right { display: flex; align-items: center; gap: 8px; }
+.xdrbtn { font-family: var(--mono); font-size: 11px; letter-spacing: .04em; background: transparent; color: #cbd5e1; border: 1px solid #334155; padding: 2px 8px; cursor: pointer; }
+.xdrbtn:hover { background: #1e293b; color: #fff; border-color: #60a5fa; }
+.xdrstate.ok { color: #6ee7b7; }
+.xdr-submitted { background: var(--ok-bg); border-bottom: 1px solid var(--ok-line); padding: 8px 14px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.xdr-sub-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.xdr-sub-row a { color: var(--ok); text-decoration: underline; word-break: break-all; }
+.msg.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok); }
+.msg.ok a { color: var(--ok); text-decoration: underline; }

@@ -33,7 +33,7 @@ export default function ReceiptTable({ receipts, network }) {
         </thead>
         <tbody id="rcptRows">
           {receipts.length === 0 ? (
-            <tr><td colSpan={10} className="muted" data-receipts-empty>No receipts yet. Reconcile a submitted path payment hash, or execute a swap (signing arrives on Day 5).</td></tr>
+            <tr><td colSpan={10} className="muted" data-receipts-empty>No receipts yet. Execute a swap with Freighter or reconcile a submitted path payment hash above.</td></tr>
           ) : receipts.map((r) => {
             const unit = "";
             void unit;

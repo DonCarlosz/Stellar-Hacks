@@ -131,3 +131,27 @@ UI: headless Chrome at 1440×900. Zero console errors and zero page errors acros
 - Receipt reconciliation: strict-send actual = destination `amount` of the path payment operation; strict-receive actual = `source_amount`. Result codes are read from the transaction `result_xdr` (`under_destmin` / `over_sendmax` → `FAILED_LIMIT`). The quoted field is prefilled with the current audited quote and can be edited; with no quoted value the delta is left empty. `FAILED_LIMIT` receipts record a tripped limit, as spec 9.2 asks.
 - `parseSetOptionsXdr` (listed for Day 5 in the Day 1 skeleton comments) was implemented on Day 4 because Day 4 detail 6 asks for the paste-XDR input.
 - Added `getTransaction` and `getTransactionDetails` to `src/core/horizon.js`. "Execute & record audit receipt" and "Sign setOptions" stay disabled until Day 5 (Freighter signing).
+
+---
+
+## Day 5 · 2026-12-22 — Signing, testnet scripts and XDR inspector
+
+| # | Command / check | Expected | Actual | Result |
+|---|---|---|---|---|
+| 5.1 | `npm run seed:testnet` | exits 0; prints public keys (`G...`) only; creates `testnet-proof.json` with a `seed` section | exited 0; funded 9 ephemeral `Keypair.random()` accounts via Friendbot, seeded USDC legit + SOL/WHARF `*.pages.dev` spam claimable balances, XLM/USDC order book + thin pool, and 2-of-3 multisig; printed `G...` public keys only; wrote `testnet-proof.json` and `public/testnet-proof.json` | PASS |
+| 5.2 | `npm run demo:testnet` | exits 0; prints summary with >= 3 tx hashes (batch claim, path payment, safe `setOptions`); lockout proposal BLOCKED / not submitted | exited 0; ClaimBait `2019dccf83e7567462c34abe6ff99536464fe3432f6a451de363d7875288b950`, PathAudit `afef4052f540f072fad67133cc3e2f8977a6cf6a67f59fd9d7b08b35165fb368` (`FILLED`, quoted `1.1904761`, actual `1.1904761`, `0 bps`), SignerCheck safe `setOptions` `91bebb32c974ff890af02b0f3524df2de374727fa028fbeebc233eed90b4ae0f`; lockout proposal reported `LOCKOUT (BLOCKED / not submitted)`; recovery envelope built unsigned (`minSeqNum=27427407749185537`, `seqNum=27427407750185537`) | PASS |
+| 5.3 | `grep -Eo 'S[A-Z2-7]{55}' testnet-proof.json; echo "matches=$?"` | `matches=1` (no secret seeds) | `matches=1` (zero matches) | PASS |
+| 5.4 | `git status --short \| grep -E '\.env'` | no output | no output | PASS |
+| 5.5 | `curl -s https://horizon-testnet.stellar.org/transactions/<H> \| jq .successful` for all 3 hashes | `true` for all 3 | ClaimBait (ledger `6385951`), PathAudit (ledger `6385952`), SignerCheck (ledger `6385953`) all returned `successful: true` | PASS |
+| 5.6 | `node --test test/scripts.test.js` | passes; asserts scripts contain no secret key writes or `.secret()` calls | 4/4 tests passed | PASS |
+| 5.7 | UI with Freighter on Testnet: ClaimBait build -> sign -> submit | wallet prompt matches inspector; tx hash link; claimed row disappears | Live browser-extension signing cannot be run in headless Chrome without Freighter installed. Headless Playwright verified ClaimBait UI, `#signClaim` wiring, Freighter-missing install fallback, and `CLAIMANT` demo quick-pick (0 console/page errors); `test/freighter.test.js` verified signing & submit adapter | BLOCKED (manual Freighter check required) |
+| 5.8 | UI with Freighter: PathAudit execute | tx submits; receipt row appears with quoted vs actual and delta bps | Live browser-extension signing requires Freighter in user Chrome. Headless Playwright verified PathAudit UI, `#execSwap` wiring, and live reconciliation of Testnet proof hash `afef4052...` into `FILLED` receipt row (0 console/page errors) | BLOCKED (manual Freighter check required) |
+| 5.9 | UI with Freighter: SignerCheck safe change | submits; LOCKOUT proposal cannot be signed | Live browser-extension signing requires Freighter in user Chrome. Headless Playwright verified SignerCheck with `MULTISIG` demo quick-pick, `#signSetOptions` hard-blocked on LOCKOUT, and `#signRecovery` offline signing button + Copy/Download `.xdr` in `XdrInspector` (0 console/page errors) | BLOCKED (manual Freighter check required) |
+| 5.10 | UI: wallet on Mainnet while app is on Testnet | clear network-mismatch warning, no submission | `test/freighter.test.js` verified `checkNetworkMatch("PUBLIC", "testnet")` and `signWithFreighter` reject with `NETWORK_MISMATCH` before calling `signTransaction`; mismatch banner wired in `App.jsx`. Live extension toggle requires Freighter in user Chrome | BLOCKED (manual Freighter check required) |
+| 5.11 | `npm test`, `npm run build`, `npm run audit:secrets` | all pass / exit 0 | `npm test` 123/123 passed; `npm run build` exited 0; `npm run audit:secrets` exited 0 | PASS |
+
+### Notes and deviations
+
+- `src/core/xdr.js`: subtracted 5 seconds from `minTime` (`Math.floor(Date.now() / 1000) - 5`) in `buildBatchClaimTx`, `buildPathPaymentTx`, and `buildSetOptionsTx` after live Testnet submission revealed `tx_too_early` when local clock was 1–5 s ahead of the latest closed Stellar ledger. Window remains exact `timeoutSec` (180 s).
+- `describeTx` now reflects signed envelopes (`> signed (N signatures)`) so offline-signed recovery envelopes display accurate status in `XdrInspector`.
+- `scripts/seed-testnet.mjs` and `scripts/demo-testnet.mjs` write both root `testnet-proof.json` and `public/testnet-proof.json` (public keys/hashes only) so Vite serves the seeded Testnet demo accounts for the `CLAIMANT` and `MULTISIG` quick-pick buttons in `TopBar`.

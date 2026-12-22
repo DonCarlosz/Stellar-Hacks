@@ -1,0 +1,144 @@
+{
+  "generatedAt": "2026-12-22T15:30:23.840Z",
+  "network": "testnet",
+  "seed": {
+    "seededAt": "2026-12-22T15:30:08.063Z",
+    "network": "testnet",
+    "accounts": {
+      "claimant": "GDU2PCJ67XC4E4PKXS5RAGXTVY3SLTGAJOCXU7CSBNVHCBFZXEWCONSC",
+      "legitIssuer": "GDCNIZSNE2AW7L5UVTMOBMCA5XNPGRUTBMESRU4HRYS65NQRIXYZ4Z2F",
+      "spamIssuerSol": "GACT2XQHTUZUIW3ZZADWBPVEGMDRHJJW4XOH4RQOOJ6DVCDX4XIW44G4",
+      "spamIssuerWharf": "GCDDT4EOF6KBMDC5WZHH4Y44NH3CDNJGCKI4EDRDKQLUZ3IDFDRUOMME",
+      "marketMaker": "GAPKODVGAUGHCDVOY6JZMXB75P7JZQXFCP2WAXMKA2ALBP3LELNKATM2",
+      "poolLp": "GB3MI7VOIECT3NM226SINQVQDDMTZCZOFF32BQ73VTKCFUJGLW4VUA4U",
+      "multisig": "GDAVBVUC6TXPT2JAD7QP4WG44IMV7U7N5C3XP4XSDUGOGA263V3XAUDH",
+      "cosignerA": "GAC7WBPCACHOC4QDNJE5NIFHXRZGORQX4YKLGEJNGQMDEWGVKG47KSIA",
+      "cosignerB": "GB5W5XVGUAX6ZBZRET7BDOUB7VSFUZYMJ5BXQBPX7RX363GRBPZJWIIS"
+    },
+    "assets": {
+      "usdc": {
+        "code": "USDC",
+        "issuer": "GDCNIZSNE2AW7L5UVTMOBMCA5XNPGRUTBMESRU4HRYS65NQRIXYZ4Z2F"
+      },
+      "sol": {
+        "code": "SOL",
+        "issuer": "GACT2XQHTUZUIW3ZZADWBPVEGMDRHJJW4XOH4RQOOJ6DVCDX4XIW44G4",
+        "homeDomain": "sol-airdrop.pages.dev"
+      },
+      "wharf": {
+        "code": "WHARF",
+        "issuer": "GCDDT4EOF6KBMDC5WZHH4Y44NH3CDNJGCKI4EDRDKQLUZ3IDFDRUOMME",
+        "homeDomain": "wharf-claim.pages.dev"
+      }
+    },
+    "liquidityPoolId": "bd49bac056eea70d7eb95cfd693cf274e8969bc6f9789301e1b3926d05690502",
+    "setupTransactions": {
+      "claimableUsdc": "13bdd750b6673ffefd7177b05a46348d82d6f2afa0dd4fe111e4e4da94e6d48c",
+      "claimableSol": "7ae118e814ad8a2c83f210935151f2b94458af905cd25abf7b268983953871ac",
+      "claimableWharf": "4954205b86eb171450a207c0d97a8655353809f30ece9a39cb269e0ab0fbb29b",
+      "multisigSetup": "6c76b655744779acc33793c3c4c1331a9b5eb94c8de8a9197ab9fa5361f17ff0"
+    }
+  },
+  "demo": {
+    "claimbait": {
+      "claimant": "GDU2PCJ67XC4E4PKXS5RAGXTVY3SLTGAJOCXU7CSBNVHCBFZXEWCONSC",
+      "claimedAssets": [
+        "USDC"
+      ],
+      "leftUnclaimedSpam": [
+        {
+          "code": "WHARF",
+          "verdict": "SPAM",
+          "score": 45
+        },
+        {
+          "code": "SOL",
+          "verdict": "SPAM",
+          "score": 45
+        }
+      ],
+      "hash": "2019dccf83e7567462c34abe6ff99536464fe3432f6a451de363d7875288b950",
+      "ledger": 6385951,
+      "successful": true,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/2019dccf83e7567462c34abe6ff99536464fe3432f6a451de363d7875288b950"
+    },
+    "pathaudit": {
+      "swapper": "GDU2PCJ67XC4E4PKXS5RAGXTVY3SLTGAJOCXU7CSBNVHCBFZXEWCONSC",
+      "smallAudit": {
+        "sizeXlm": "10",
+        "bestRoute": "XLM → USDC",
+        "quotedUsdc": "1.1904761",
+        "impactPct": "1.20",
+        "verdict": "BEST"
+      },
+      "largeAudit": {
+        "sizeXlm": "5000",
+        "noRoute": false,
+        "bestVerdict": "THIN",
+        "impactPct": "90.95"
+      },
+      "destMin": "1.1785713",
+      "hash": "afef4052f540f072fad67133cc3e2f8977a6cf6a67f59fd9d7b08b35165fb368",
+      "ledger": 6385952,
+      "successful": true,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/afef4052f540f072fad67133cc3e2f8977a6cf6a67f59fd9d7b08b35165fb368",
+      "receipt": {
+        "network": "testnet",
+        "hash": "afef4052f540f072fad67133cc3e2f8977a6cf6a67f59fd9d7b08b35165fb368",
+        "feePaid": "100",
+        "timestamp": "2026-12-22T15:30:17Z",
+        "resultCodes": [],
+        "mode": "send",
+        "opMode": "send",
+        "route": "XLM -> USDC",
+        "path": [],
+        "sourceAsset": {
+          "code": "XLM",
+          "issuer": null
+        },
+        "destinationAsset": {
+          "code": "USDC",
+          "issuer": "GDCNIZSNE2AW7L5UVTMOBMCA5XNPGRUTBMESRU4HRYS65NQRIXYZ4Z2F"
+        },
+        "sourceAccount": "GDU2PCJ67XC4E4PKXS5RAGXTVY3SLTGAJOCXU7CSBNVHCBFZXEWCONSC",
+        "destinationAccount": "GDU2PCJ67XC4E4PKXS5RAGXTVY3SLTGAJOCXU7CSBNVHCBFZXEWCONSC",
+        "size": "10.0000000",
+        "limit": "1.1785713",
+        "sentAmount": "10.0000000",
+        "receivedAmount": "1.1904761",
+        "quoted": "1.1904761",
+        "actual": "1.1904761",
+        "deltaBps": 0,
+        "status": "FILLED",
+        "crossCheckOk": true,
+        "notes": []
+      }
+    },
+    "signercheck": {
+      "multisig": "GDAVBVUC6TXPT2JAD7QP4WG44IMV7U7N5C3XP4XSDUGOGA263V3XAUDH",
+      "recoveryEnvelope": {
+        "hash": "d2381359cb018a47d5796c258ec1d5b8f69f479579909ff971bb3ca32ab3a990",
+        "minSeqNum": "27427407749185537",
+        "seqNum": "27427407750185537",
+        "submitted": false
+      },
+      "lockoutProposal": {
+        "verdict": "LOCKOUT",
+        "signingAllowed": false,
+        "status": "BLOCKED / not submitted",
+        "reasons": [
+          "After this change the remaining signer weights add up to 1, below the high threshold of 3. Nobody could ever sign another SetOptions or AccountMerge, so the signer setup would be frozen for good. Signing is blocked.",
+          "Removed signers: GAC7W…KSIA (weight 1), GB5W5…WIIS (weight 1).",
+          "The high threshold rises from 2 to 3."
+        ]
+      },
+      "safeSetOptions": {
+        "verdict": "OK",
+        "hash": "91bebb32c974ff890af02b0f3524df2de374727fa028fbeebc233eed90b4ae0f",
+        "ledger": 6385953,
+        "successful": true,
+        "explorerUrl": "https://stellar.expert/explorer/testnet/tx/91bebb32c974ff890af02b0f3524df2de374727fa028fbeebc233eed90b4ae0f"
+      }
+    }
+  }
+}

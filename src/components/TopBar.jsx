@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
+import { FREIGHTER_INSTALL_URL } from "../lib/freighter.js";
 
 const QUICK_KEY = "kestrel.quickAccounts";
 
@@ -21,7 +22,22 @@ export function isValidAccount(value) {
   }
 }
 
-export default function TopBar({ network, onNetworkChange, account, onAccountChange, status }) {
+function short(a, n = 4) {
+  return a ? a.slice(0, n) + "…" + a.slice(-n) : "";
+}
+
+export default function TopBar({
+  network,
+  onNetworkChange,
+  account,
+  onAccountChange,
+  status,
+  wallet,
+  walletMismatch,
+  onConnectWallet,
+  onDisconnectWallet,
+  demoAccounts,
+}) {
   const [draft, setDraft] = useState(account || "");
   const [quick, setQuick] = useState({});
 
@@ -34,12 +50,18 @@ export default function TopBar({ network, onNetworkChange, account, onAccountCha
   function commit(value) {
     const v = String(value || "").trim();
     setDraft(v);
-    // Invalid values are passed through so the active guard can show a clear error (the hint below marks them invalid).
     onAccountChange(v);
   }
 
   const picks = [];
-  if (quick[network]) picks.push({ label: network === "testnet" ? "DEMO" : "SAVED", value: quick[network] });
+  if (network === "testnet" && demoAccounts) {
+    if (demoAccounts.claimant) picks.push({ label: "CLAIMANT", value: demoAccounts.claimant });
+    if (demoAccounts.multisig) picks.push({ label: "MULTISIG", value: demoAccounts.multisig });
+  }
+  if (quick[network]) picks.push({ label: network === "testnet" ? "SAVED" : "SAVED", value: quick[network] });
+  if (wallet && wallet.connected && wallet.address && wallet.address !== trimmed) {
+    picks.push({ label: "WALLET", value: wallet.address });
+  }
 
   return (
     <header className="topbar">
@@ -78,9 +100,9 @@ export default function TopBar({ network, onNetworkChange, account, onAccountCha
             onChange={(e) => commit(e.target.value)}
           />
           {picks.length > 0 && (
-            <div className="quick">
+            <div className="quick" data-quick-picks>
               {picks.map((p) => (
-                <button key={p.label} type="button" onClick={() => commit(p.value)} title={p.value}>{p.label}</button>
+                <button key={p.label} type="button" data-quick={p.label} onClick={() => commit(p.value)} title={p.value}>{p.label}</button>
               ))}
             </div>
           )}
@@ -91,11 +113,37 @@ export default function TopBar({ network, onNetworkChange, account, onAccountCha
       </div>
 
       <div className="ctl">
-        <label>Pre-sign status</label>
-        <div className="pill" role="status">
-          <span className={"dot" + (status && status.level ? " " + status.level : "")} />
-          <span>{status ? status.text : "ALL GUARDS READY"}</span>
+        <label>Wallet (Freighter)</label>
+        <div className="wallet-row" data-wallet-state={wallet && wallet.connected ? "connected" : wallet && wallet.available === false ? "missing" : "disconnected"}>
+          {wallet && wallet.connected ? (
+            <>
+              <span className={"wallet-pill" + (walletMismatch ? " bad" : "")} title={wallet.address} data-wallet-addr={wallet.address}>
+                <span className={"dot" + (walletMismatch ? " bad" : "")} />
+                <span className="mono">{short(wallet.address)}</span>
+                <span className="wallet-net" data-wallet-net={wallet.network}>{String(wallet.network || "unknown").toUpperCase()}</span>
+              </span>
+              <button type="button" className="btn ghost sm" id="disconnectWallet" onClick={onDisconnectWallet}>Disconnect</button>
+            </>
+          ) : (
+            <button type="button" className="btn sm" id="connectWallet" onClick={onConnectWallet} disabled={wallet && wallet.busy}>
+              {wallet && wallet.busy ? "Connecting…" : "Connect Freighter"}
+            </button>
+          )}
         </div>
+        {wallet && wallet.error ? (
+          <div className="acct-hint bad" data-wallet-error>
+            {wallet.error}{" "}
+            {wallet.available === false ? (
+              <a href={FREIGHTER_INSTALL_URL} target="_blank" rel="noreferrer">Install Freighter</a>
+            ) : null}
+          </div>
+        ) : (
+          <div className="acct-hint">
+            {wallet && wallet.connected
+              ? (walletMismatch ? "Switch Freighter network to match" : "Ready to sign")
+              : (status ? status.text : "Read-only + unsigned XDR ready")}
+          </div>
+        )}
       </div>
     </header>
   );

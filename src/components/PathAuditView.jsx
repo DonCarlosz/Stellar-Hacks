@@ -5,6 +5,7 @@ import { scanPathAudit, defaultPair, validateAsset, validateAmount, normalizeAmo
 import { applyLimit, reconcileReceipt } from "../core/pathaudit.js";
 import { buildPathPaymentTx } from "../core/xdr.js";
 import { getAccount, getTransactionDetails, horizonUrl } from "../core/horizon.js";
+import { signAndSubmit } from "../lib/freighter.js";
 import ReceiptTable from "./ReceiptTable.jsx";
 import { loadReceipts, addReceipt, clearReceipts, numberedReceipts } from "../lib/receipts.js";
 
@@ -58,7 +59,7 @@ function meterWidth(impact) {
   return Math.min(100, v > 50 ? 100 : v * 4 + 1);
 }
 
-export default function PathAuditView({ network, account }) {
+export default function PathAuditView({ network, account, wallet, walletMismatch }) {
   const [mode, setMode] = useState("send");
   const [pair, setPair] = useState(() => defaultPair(network));
   const [amount, setAmount] = useState("100");
@@ -69,6 +70,7 @@ export default function PathAuditView({ network, account }) {
   const [built, setBuilt] = useState(null);
   const [buildError, setBuildError] = useState(null);
   const [building, setBuilding] = useState(false);
+  const [executing, setExecuting] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [receipts, setReceipts] = useState(() => numberedReceipts(loadReceipts(network)));
   const [rcptHash, setRcptHash] = useState("");
@@ -201,7 +203,8 @@ export default function PathAuditView({ network, account }) {
   if (sourceMissing) blockers.push("The account has no trustline for the source asset " + assetText(pair.source) + ", so it cannot send it");
   if (destMissing && !addTrust) blockers.push("The account has no trustline for " + assetText(pair.destination) + ". Tick \"Add changeTrust\" to open it in the same transaction");
   if (destUnauthorized) blockers.push("The destination trustline is not authorized by the issuer");
-  const canBuild = !!chosen && blockers.length === 0 && !building;
+  const canBuild = !!chosen && blockers.length === 0 && !building && !executing;
+  const canExecute = canBuild && !walletMismatch;
 
   async function build() {
     setBuildError(null);
@@ -227,6 +230,7 @@ export default function PathAuditView({ network, account }) {
       });
       setBuilt({
         network,
+        filenamePrefix: "kestrel-swap",
         parts: [res],
         guardNote: limitName + " " + limit + " is " + (tolBps / 100) + "% " + (mode === "send" ? "below" : "above") + " the audited quote " + quoted + "; a worse fill fails instead of settling badly",
         warnings: chosen.warnings || [],
@@ -236,6 +240,71 @@ export default function PathAuditView({ network, account }) {
       setBuildError("Could not build XDR: " + err.message);
     } finally {
       setBuilding(false);
+    }
+  }
+
+  async function executeSwap() {
+    setBuildError(null);
+    setRcptMsg(null);
+    if (!canExecute) return;
+    setExecuting(true);
+    try {
+      const fresh = await getAccount(network, trimmedAccount);
+      if (!fresh) throw new Error("account not found on " + network);
+      const res = buildPathPaymentTx({
+        network,
+        account: { accountId: trimmedAccount, sequence: fresh.sequence },
+        mode,
+        sourceAsset: scan.sourceAsset,
+        destinationAsset: scan.destinationAsset,
+        amount: normalizeAmount(amount),
+        destMin: mode === "send" ? limit : undefined,
+        sendMax: mode === "receive" ? limit : undefined,
+        path: chosen.path,
+        destination: trimmedAccount,
+        feeStroops: scan.feeStroops,
+        changeTrustAsset: destMissing && addTrust ? scan.destinationAsset : null,
+      });
+      const sub = await signAndSubmit({
+        xdr: res.xdr,
+        network,
+        address: (wallet && wallet.connected && wallet.address) || trimmedAccount,
+      });
+      setBuilt({
+        network,
+        state: "SUBMITTED",
+        filenamePrefix: "kestrel-swap",
+        parts: [{ ...res, signedXdr: sub.signedXdr, submittedHash: sub.hash, ledger: sub.ledger }],
+        guardNote: limitName + " " + limit + " is " + (tolBps / 100) + "% " + (mode === "send" ? "below" : "above") + " the audited quote " + quoted,
+        warnings: chosen.warnings || [],
+      });
+      // Automatically reconcile and record the audit receipt.
+      const details = await getTransactionDetails(network, sub.hash);
+      if (details) {
+        const receipt = reconcileReceipt({
+          network,
+          mode,
+          hash: sub.hash,
+          quoted: quoted || null,
+          size: normalizeAmount(amount),
+          route: chosen.pathLabel,
+          operations: details.operations,
+          effects: details.effects,
+          successful: details.transaction.successful,
+          transaction: details.transaction,
+        });
+        setReceipts(addReceipt(network, { ...receipt, quotedSource: "audited quote" }));
+        const delta = receipt.deltaBps === null ? "delta n/a" : "delta " + (receipt.deltaBps > 0 ? "+" : "") + receipt.deltaBps + " bps";
+        setRcptMsg({
+          level: receipt.status === "FILLED" ? "ok" : "warn",
+          text: "Swap confirmed & receipt recorded (" + receipt.status + "): quoted " + (receipt.quoted ?? "n/a") + ", actual " + (receipt.actual ?? "none") + ", " + delta + ".",
+        });
+      }
+      setRefresh((n) => n + 1);
+    } catch (err) {
+      setBuildError("Swap execution failed: " + (err && err.message ? err.message : "unknown error"));
+    } finally {
+      setExecuting(false);
     }
   }
 

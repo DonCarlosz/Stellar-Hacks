@@ -3,6 +3,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import PermissionMatrix from "./PermissionMatrix.jsx";
 import XdrInspector from "./XdrInspector.jsx";
 import { getAccount, horizonUrl } from "../core/horizon.js";
+import { signAndSubmit, signWithFreighter } from "../lib/freighter.js";
 import {
   readSignerState, simulateSignerChange, cloneState, isByte, isValidSignerKey, signerTypeFromKey, SPECIAL_SIGNER_TYPES,
 } from "../core/signercheck.js";
@@ -70,7 +71,7 @@ function WeightControl({ id, label, sub, value, onChange, current }) {
   );
 }
 
-export default function SignerCheckView({ network, account, onUseAccount }) {
+export default function SignerCheckView({ network, account, onUseAccount, wallet, walletMismatch }) {
   const [load, setLoad] = useState({ status: "idle" });
   const [proposal, setProposal] = useState(null);
   const [preset, setPreset] = useState(null);
@@ -80,8 +81,10 @@ export default function SignerCheckView({ network, account, onUseAccount }) {
   const [newKeyErr, setNewKeyErr] = useState(null);
   const [builtProposal, setBuiltProposal] = useState(null);
   const [buildErr, setBuildErr] = useState(null);
+  const [signingProposal, setSigningProposal] = useState(false);
   const [recovery, setRecovery] = useState(null);
   const [recoveryErr, setRecoveryErr] = useState(null);
+  const [signingRecovery, setSigningRecovery] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const runRef = useRef(0);
 
@@ -204,6 +207,8 @@ export default function SignerCheckView({ network, account, onUseAccount }) {
   const lockout = !!(sim && sim.verdict === "LOCKOUT");
   const currentLocked = !!(sim && !sim.error && !sim.matrixBefore.high.reachable);
   const canBuildProposal = !!(sim && !sim.error && sim.signingAllowed && !lockout);
+  const canSignProposal = canBuildProposal && !walletMismatch && !signingProposal;
+  const canSignRecovery = !!(recovery && recovery.parts && recovery.parts[0] && !walletMismatch && !signingRecovery);
   const canRecover = !!(sim && !sim.error && sim.matrixBefore.high.reachable);
 
   async function freshSequence() {
@@ -218,7 +223,7 @@ export default function SignerCheckView({ network, account, onUseAccount }) {
     try {
       const sequence = await freshSequence();
       const res = buildSetOptionsTx({ network, account: { accountId: id, sequence }, changes: sim.changes });
-      setBuiltProposal({ network, parts: [res], warnings: sim.warnings.filter((w) => !w.startsWith("Not simulated")) });
+      setBuiltProposal({ network, filenamePrefix: "kestrel-setoptions", parts: [res], warnings: sim.warnings.filter((w) => !w.startsWith("Not simulated")) });
     } catch (err) {
       setBuiltProposal(null);
       setBuildErr("Could not build setOptions XDR: " + err.message);
@@ -233,10 +238,61 @@ export default function SignerCheckView({ network, account, onUseAccount }) {
       const fromState = sim.after;
       const res = buildRecoveryTx({ network, account: { accountId: id, sequence }, savedState: state, currentSequence: sequence, fromState });
       const passed = BigInt(sequence) >= BigInt(res.seqNum);
-      setRecovery({ network, parts: [res], minSeqNum: res.minSeqNum, seqNum: res.seqNum, passed, sequence });
+      setRecovery({ network, filenamePrefix: "kestrel-recovery", parts: [res], minSeqNum: res.minSeqNum, seqNum: res.seqNum, passed, sequence });
     } catch (err) {
       setRecovery(null);
       setRecoveryErr("Could not build recovery XDR: " + err.message);
+    }
+  }
+
+  async function signProposal() {
+    setBuildErr(null);
+    // Hard guard: never sign a LOCKOUT proposal.
+    if (!canSignProposal || lockout) return;
+    setSigningProposal(true);
+    try {
+      const sequence = await freshSequence();
+      const res = buildSetOptionsTx({ network, account: { accountId: id, sequence }, changes: sim.changes });
+      const sub = await signAndSubmit({
+        xdr: res.xdr,
+        network,
+        address: (wallet && wallet.connected && wallet.address) || id,
+      });
+      setBuiltProposal({
+        network,
+        state: "SUBMITTED",
+        filenamePrefix: "kestrel-setoptions",
+        parts: [{ ...res, signedXdr: sub.signedXdr, submittedHash: sub.hash, ledger: sub.ledger }],
+        warnings: sim.warnings.filter((w) => !w.startsWith("Not simulated")),
+      });
+      setRefresh((n) => n + 1);
+    } catch (err) {
+      setBuildErr("Signing / submission failed: " + (err && err.message ? err.message : "unknown error"));
+    } finally {
+      setSigningProposal(false);
+    }
+  }
+
+  async function signRecoveryOffline() {
+    setRecoveryErr(null);
+    if (!canSignRecovery) return;
+    setSigningRecovery(true);
+    try {
+      const basePart = recovery.parts[0];
+      const signed = await signWithFreighter({
+        xdr: basePart.signedXdr || basePart.xdr,
+        network,
+        address: (wallet && wallet.connected && wallet.address) || id,
+      });
+      setRecovery((prev) => prev ? {
+        ...prev,
+        state: "SIGNED",
+        parts: [{ ...prev.parts[0], signedXdr: signed.signedXdr }],
+      } : prev);
+    } catch (err) {
+      setRecoveryErr("Could not sign recovery envelope: " + (err && err.message ? err.message : "unknown error"));
+    } finally {
+      setSigningRecovery(false);
     }
   }
 
@@ -363,8 +419,8 @@ export default function SignerCheckView({ network, account, onUseAccount }) {
                   <span>Signing <b data-stat="signing">{canBuildProposal ? "allowed" : "blocked"}</b></span>
                 </div>
                 <div className="actions">
-                  <button type="button" className="btn" id="buildSetOptions" onClick={buildProposal} disabled={!canBuildProposal} title={lockout ? "Blocked: lockout detected" : ""}>Build setOptions XDR</button>
-                  <button type="button" className="btn ghost" id="signSetOptions" disabled title={lockout ? "Blocked: lockout detected" : "Signing arrives on Day 5"}>Sign setOptions</button>
+                  <button type="button" className="btn ghost" id="buildSetOptions" onClick={buildProposal} disabled={!canBuildProposal} title={lockout ? "Blocked: lockout detected" : ""}>Build setOptions XDR</button>
+                  <button type="button" className="btn" id="signSetOptions" onClick={signProposal} disabled={!canSignProposal} title={lockout ? "Blocked: lockout detected" : walletMismatch ? "Blocked: Freighter network mismatch" : ""}>{signingProposal ? "Signing…" : "Sign setOptions"}</button>
                 </div>
               </div>
               {lockout ? <div className="planmsgs"><div className="msg bad" data-lock-block>LOCKOUT DETECTED: building and signing this setOptions change is blocked.</div></div> : null}
@@ -377,7 +433,10 @@ export default function SignerCheckView({ network, account, onUseAccount }) {
           <div className="panel rail blue">
             <div className="phead">
               <h2>Pre-signed recovery</h2>
-              <button type="button" className="btn" id="genRecovery" onClick={generateRecovery} disabled={!canRecover} title={currentLocked ? "Current signers cannot reach the high threshold" : ""}>Generate recovery XDR</button>
+              <div className="actions">
+                <button type="button" className="btn ghost" id="genRecovery" onClick={generateRecovery} disabled={!canRecover} title={currentLocked ? "Current signers cannot reach the high threshold" : ""}>Generate recovery XDR</button>
+                <button type="button" className="btn" id="signRecovery" onClick={signRecoveryOffline} disabled={!canSignRecovery} title={walletMismatch ? "Blocked: Freighter network mismatch" : "Sign offline with Freighter without submitting"}>{signingRecovery ? "Signing…" : "Sign recovery envelope (offline)"}</button>
+              </div>
             </div>
             <div className="pbody">
               <p className="note">Before the change is applied, the current signers sign a transaction that restores the current signer set. It carries a <span className="mono">minSeqNum</span> precondition, so it stays valid after later transactions, and it only takes effect if someone submits it. When submitted, it raises the account sequence to its own sequence number, so it cannot be replayed. Kestrel only builds the unsigned XDR; signing keys stay in the signers' wallets.</p>
@@ -394,7 +453,7 @@ export default function SignerCheckView({ network, account, onUseAccount }) {
               {recovery && recovery.passed ? <div className="msg bad">The account sequence is at or past the recovery seqNum; this envelope can no longer be used.</div> : null}
               {recoveryErr ? <div className="msg bad">{recoveryErr}</div> : null}
             </div>
-            <XdrInspectorInline title="RECOVERY ENVELOPE · UNSIGNED" built={recovery} emptyHint="> generate the recovery envelope before applying any signer change" />
+            <XdrInspectorInline title={recovery && recovery.state === "SIGNED" ? "RECOVERY ENVELOPE · SIGNED OFFLINE" : "RECOVERY ENVELOPE · UNSIGNED"} built={recovery} emptyHint="> generate the recovery envelope before applying any signer change" />
           </div>
         </>
       )}

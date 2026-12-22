@@ -130,7 +130,7 @@ export function buildBatchClaimTx({ network, account, sequence, plan, feeStroops
       }
     }
     // Explicit timebounds so the validity window is exactly timeoutSec (180 s).
-    const minTime = Math.floor(Date.now() / 1000);
+    const minTime = Math.floor(Date.now() / 1000) - 5;
     b.setTimebounds(minTime, minTime + timeoutSec);
     out.push(envelope(b.build(), network));
     // Next part uses the following sequence number.
@@ -193,7 +193,7 @@ export function buildPathPaymentTx({ network, account, sequence, mode, sourceAss
       path: hops,
     }));
   }
-  const minTime = Math.floor(Date.now() / 1000);
+  const minTime = Math.floor(Date.now() / 1000) - 5;
   b.setTimebounds(minTime, minTime + timeoutSec);
   return envelope(b.build(), network);
 }
@@ -273,7 +273,7 @@ export function buildSetOptionsTx({ network, account, sequence, changes, feeStro
   const perOp = Math.max(100, Number(feeStroops) || 100);
   const b = new TransactionBuilder(source, { fee: String(perOp), networkPassphrase: NETWORKS[network].passphrase });
   for (const op of ops) b.addOperation(Operation.setOptions(op));
-  const minTime = Math.floor(Date.now() / 1000);
+  const minTime = Math.floor(Date.now() / 1000) - 5;
   b.setTimebounds(minTime, minTime + timeoutSec);
   return envelope(b.build(), network);
 }
@@ -412,7 +412,14 @@ export function describeTx(xdr, network, extra = {}) {
     const codes = [...new Set(extra.plan.leftUnclaimed.map((x) => x.code))];
     lines.push("> left unclaimed (no reject operation exists): " + codes.join(", "));
   }
-  if (d.preconditions && d.preconditions.minSeqNum) lines.push("> unsigned recovery envelope · current signers pre-sign it and store it offline · Kestrel never holds keys");
-  else lines.push("> unsigned · re-check sequence and 180 s timebounds before signing");
+  if (d.signatures > 0) {
+    const sigWord = d.signatures === 1 ? "1 signature" : d.signatures + " signatures";
+    if (d.preconditions && d.preconditions.minSeqNum) lines.push("> signed recovery envelope (" + sigWord + ") · store offline; do not submit until needed");
+    else lines.push("> signed (" + sigWord + ") · ready for Horizon submission");
+  } else if (d.preconditions && d.preconditions.minSeqNum) {
+    lines.push("> unsigned recovery envelope · current signers pre-sign it and store it offline · Kestrel never holds keys");
+  } else {
+    lines.push("> unsigned · re-check sequence and 180 s timebounds before signing");
+  }
   return lines;
 }
