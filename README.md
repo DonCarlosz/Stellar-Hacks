@@ -12,6 +12,8 @@
 
 Built for **Stellar Hacks: Full Orbit** (DoraHacks). Classic Stellar only; no Soroban contracts.
 
+**Live app (Vercel):** https://kestrel-green-gamma.vercel.app
+
 > **Status: Day 1 of 8 (scaffold).** The app shell, the `/api/*` endpoints and the core module skeletons are in place. The three guards are implemented on Days 2–5. See [`docs/BUILD-LOG.md`](./docs/BUILD-LOG.md).
 
 ## Run locally
