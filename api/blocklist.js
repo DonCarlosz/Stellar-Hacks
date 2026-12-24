@@ -93,5 +93,10 @@ export default async function handler(req, res) {
     sendError(req, res, 502, "UPSTREAM_UNAVAILABLE", "StellarExpert blocked-domains could not be read");
     return;
   }
-  sendJson(req, res, 200, payload, { "Cache-Control": SUCCESS_CACHE });
+  sendJson(req, res, 200, payload, {
+    "Cache-Control": SUCCESS_CACHE,
+    // Vercel strips s-maxage from Cache-Control unless a CDN-specific header is also
+    // present; this keeps the documented Cache-Control value visible to clients.
+    "Vercel-CDN-Cache-Control": SUCCESS_CACHE,
+  });
 }
