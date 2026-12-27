@@ -5,7 +5,7 @@ import XdrInspector from "./XdrInspector.jsx";
 import { getAccount, horizonUrl, describeHorizonError, describeSubmissionError, horizonErrorKind } from "../core/horizon.js";
 import { signAndSubmit, signWithFreighter } from "../lib/freighter.js";
 import {
-  readSignerState, simulateSignerChange, recoverySlotStatus, isByte, isValidSignerKey, signerTypeFromKey, SPECIAL_SIGNER_TYPES,
+  readSignerState, simulateSignerChange, recoverySlotStatus, isByte, isValidSignerKey, signerTypeFromKey, SPECIAL_SIGNER_TYPES, MAX_SIGNERS,
 } from "../core/signercheck.js";
 import { buildSetOptionsTx, buildRecoveryTx } from "../core/xdr.js";
 
@@ -37,6 +37,7 @@ function proposalFrom(state) {
     masterWeight: String(state.masterWeight),
     signers: state.signers.map((s) => ({ key: s.key, weight: String(s.weight), type: s.type || signerTypeFromKey(s.key), added: false })),
     thresholds: { low: String(state.thresholds.low), med: String(state.thresholds.med), high: String(state.thresholds.high) },
+    flags: { ...(state.flags || {}) },
   };
 }
 
@@ -55,7 +56,7 @@ function proposalToState(p, base) {
     masterWeight: Number(p.masterWeight),
     signers: p.signers.filter((s) => Number(s.weight) > 0).map((s) => ({ key: s.key, weight: Number(s.weight), type: s.type })),
     thresholds: { low: Number(p.thresholds.low), med: Number(p.thresholds.med), high: Number(p.thresholds.high) },
-    flags: { ...(base.flags || {}) },
+    flags: { ...(base.flags || {}), ...(p.flags || {}) },
   };
 }
 
@@ -162,8 +163,12 @@ export default function SignerCheckView({ network, account, onUseAccount, demoAc
       const removable = p.signers.filter((s) => !SPECIAL_SIGNER_TYPES.includes(s.type));
       const last = removable.length ? removable[removable.length - 1] : null;
       if (last) last.weight = "0";
-      const remaining = (Number(p.masterWeight) > 0 ? Number(p.masterWeight) : 0) +
+      let remaining = (Number(p.masterWeight) > 0 ? Number(p.masterWeight) : 0) +
         p.signers.filter((s) => !SPECIAL_SIGNER_TYPES.includes(s.type)).reduce((a, s) => a + Number(s.weight), 0);
+      if (remaining >= 255) {
+        p.masterWeight = "0";
+        remaining = p.signers.filter((s) => !SPECIAL_SIGNER_TYPES.includes(s.type)).reduce((a, s) => a + Number(s.weight), 0);
+      }
       p.thresholds.high = String(Math.min(255, Math.max(Number(p.thresholds.high), remaining + 1)));
     } else if (name === "master0") {
       p.masterWeight = "0";
@@ -182,6 +187,8 @@ export default function SignerCheckView({ network, account, onUseAccount, demoAc
     if (!isValidSignerKey(k) || !k.startsWith("G")) { setNewKeyErr("Enter a valid G... public key"); return; }
     if (state && k === state.accountId) { setNewKeyErr("That is the master key; change the master weight instead"); return; }
     if (proposal.signers.some((s) => s.key === k)) { setNewKeyErr("That signer is already listed"); return; }
+    const activeCount = proposal.signers.filter((s) => Number(s.weight) > 0).length;
+    if (activeCount >= MAX_SIGNERS) { setNewKeyErr("Stellar allows at most " + MAX_SIGNERS + " extra signers per account"); return; }
     update((p) => { p.signers.push({ key: k, weight: "1", type: "ed25519_public_key", added: true }); });
     setNewKey("");
   }
@@ -192,6 +199,10 @@ export default function SignerCheckView({ network, account, onUseAccount, demoAc
     try {
       const { parseSetOptionsXdr } = await import("../core/signercheck.js");
       const parsed = parseSetOptionsXdr(pasted, network, state);
+      if (parsed.networkMismatch) {
+        setPasteInfo({ level: "bad", text: "Wrong network: this signed transaction matches " + parsed.signatureNetwork + ", not " + network + ". Switch networks or paste a " + network + " XDR." });
+        return;
+      }
       if (parsed.source !== state.accountId) {
         setPasteInfo({ level: "bad", text: "The pasted transaction is sourced from " + short(parsed.source, 6) + ", not this account." });
         return;
@@ -212,7 +223,7 @@ export default function SignerCheckView({ network, account, onUseAccount, demoAc
       setRecovery(null);
       setPasteInfo({ level: "ok", text: "Loaded " + parsed.changes.length + " change(s) from the pasted XDR (" + parsed.operations + " operation(s), " + parsed.network + ")." + (parsed.unsupported.length ? " Not simulated: " + parsed.unsupported.join("; ") : "") });
     } catch (err) {
-      setPasteInfo({ level: "bad", text: "Could not decode XDR: " + err.message });
+      setPasteInfo({ level: "bad", text: "Could not decode XDR: " + String(err.message || err).replace(/^could not decode xdr:\s*/i, "") });
     }
   }
 

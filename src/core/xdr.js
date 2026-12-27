@@ -171,6 +171,7 @@ export function buildPathPaymentTx({ network, account, sequence, mode, sourceAss
   const dest = destination || sourceId;
   const sendAsset = toSdkAsset(sourceAsset);
   const destAsset = toSdkAsset(destinationAsset);
+  if (sendAsset.equals(destAsset)) throw new Error("sourceAsset and destinationAsset must differ");
   const hops = pathAssets(path);
   const b = new TransactionBuilder(source, { fee: String(feeStroops), networkPassphrase: NETWORKS[network].passphrase });
   if (changeTrustAsset) b.addOperation(Operation.changeTrust({ asset: toSdkAsset(changeTrustAsset) }));
@@ -231,14 +232,19 @@ function signerParam(key, weight, type) {
 }
 
 /** Turn SignerCheck changes into setOptions operations (one signer per operation). */
-export function setOptionsOpsForChanges(changes) {
+export function setOptionsOpsForChanges(changes, accountId = null) {
   const ops = [];
   let common = null;
   const flush = () => { if (common && Object.keys(common).length) ops.push(common); common = null; };
   for (const ch of changes || []) {
     if (ch.type === "setSigner") {
-      flush();
-      ops.push({ signer: signerParam(ch.key, ch.weight, ch.signerType) });
+      if (accountId && ch.key === accountId) {
+        common = common || {};
+        common.masterWeight = byteValue(ch.weight, "master weight");
+      } else {
+        flush();
+        ops.push({ signer: signerParam(ch.key, ch.weight, ch.signerType) });
+      }
     } else if (ch.type === "setMasterWeight") {
       common = common || {};
       common.masterWeight = byteValue(ch.weight, "master weight");
@@ -267,9 +273,11 @@ export function setOptionsOpsForChanges(changes) {
  */
 export function buildSetOptionsTx({ network, account, sequence, changes, feeStroops = 100, timeoutSec = 180 }) {
   if (!isNetwork(network)) throw new Error("unknown network: " + network);
-  const ops = setOptionsOpsForChanges(changes);
-  if (ops.length === 0) throw new Error("no signer, weight or threshold changes to build");
   const source = resolveAccount(account, sequence);
+  const sourceId = typeof source.accountId === "function" ? source.accountId() : source.accountId;
+  const ops = setOptionsOpsForChanges(changes, sourceId);
+  if (ops.length === 0) throw new Error("no signer, weight or threshold changes to build");
+  if (ops.length > 100) throw new Error("Stellar allows at most 100 operations per transaction (got " + ops.length + ")");
   const perOp = Math.max(100, Number(feeStroops) || 100);
   const b = new TransactionBuilder(source, { fee: String(perOp), networkPassphrase: NETWORKS[network].passphrase });
   for (const op of ops) b.addOperation(Operation.setOptions(op));
@@ -300,7 +308,9 @@ export function buildRecoveryTx({ network, account, savedState, currentSequence,
   // The builder uses source sequence + 1 as tx.seqNum.
   const source = new Account(accountId, (seqNum - 1n).toString());
   const changes = recoveryChanges(savedState, fromState);
-  const ops = setOptionsOpsForChanges(changes);
+  const ops = setOptionsOpsForChanges(changes, accountId);
+  if (ops.length === 0) throw new Error("no recovery operations to build");
+  if (ops.length > 100) throw new Error("Stellar allows at most 100 operations per transaction (got " + ops.length + ")");
   const b = new TransactionBuilder(source, { fee: String(Math.max(100, Number(feeStroops) || 100)), networkPassphrase: NETWORKS[network].passphrase });
   for (const op of ops) b.addOperation(Operation.setOptions(op));
   b.setMinAccountSequence(cur.toString());

@@ -79,6 +79,9 @@ export async function scanPathAudit(network, { mode, sourceAsset, destinationAss
   const src = normalizeAsset(sourceAsset);
   const dst = normalizeAsset(destinationAsset);
   const out = { status: "ok", network, mode, sourceAsset: src, destinationAsset: dst, amount };
+  if (sameAsset(src, dst)) {
+    return { ...out, status: "invalid", message: "Source and destination assets must differ" };
+  }
   try {
     const id = String(accountId || "").trim();
     const validAccountId = id && StrKey.isValidEd25519PublicKey(id);

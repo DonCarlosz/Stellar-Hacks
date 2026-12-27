@@ -167,19 +167,35 @@ export function evaluatePredicate(pred, now, createdAtMs) {
     else nd = /^claimable until (about )?/.test(inner.detail) ? "claim window not open until " + inner.detail.replace(/^claimable until /, "") : inner.detail === "unconditional" ? "never claimable" : "negated condition is true";
     return { ok: !inner.ok, known: inner.known, detail: nd };
   }
+  const fmtDeadline = (ms) => {
+    if (Math.abs(ms) <= 8.64e15) return new Date(ms).toISOString();
+    return ms > 0 ? "far future (epoch " + Math.trunc(ms / 1000) + ")" : "far past";
+  };
   if (pred.abs_before !== undefined || pred.abs_before_epoch !== undefined) {
-    const deadline = pred.abs_before_epoch !== undefined ? Number(pred.abs_before_epoch) * 1000 : Date.parse(pred.abs_before);
+    if (pred.abs_before_epoch !== undefined) {
+      const raw = String(pred.abs_before_epoch).trim();
+      if (!/^-?\d+$/.test(raw)) return { ok: true, known: false, detail: "absolute deadline unreadable" };
+      const epochSec = BigInt(raw);
+      const nowSec = BigInt(Math.floor(now / 1000));
+      const ms = Number(epochSec) * 1000;
+      const label = Math.abs(ms) <= 8.64e15 ? new Date(ms).toISOString() : (epochSec > 0n ? "far future (epoch " + raw + ")" : "far past");
+      const isBefore = Math.abs(ms) <= 8.64e15 ? now < ms : nowSec < epochSec;
+      return isBefore
+        ? { ok: true, known: true, detail: "claimable until " + label }
+        : { ok: false, known: true, detail: "claim window expired at " + label };
+    }
+    const deadline = Date.parse(pred.abs_before);
     if (!Number.isFinite(deadline)) return { ok: true, known: false, detail: "absolute deadline unreadable" };
-    const iso = new Date(deadline).toISOString();
+    const iso = fmtDeadline(deadline);
     return now < deadline
       ? { ok: true, known: true, detail: "claimable until " + iso }
       : { ok: false, known: true, detail: "claim window expired at " + iso };
   }
   if (pred.rel_before !== undefined) {
     const rel = Number(pred.rel_before) * 1000;
-    if (!Number.isFinite(createdAtMs)) return { ok: true, known: false, detail: "relative deadline: creation time unknown" };
+    if (!Number.isFinite(rel) || !Number.isFinite(createdAtMs)) return { ok: true, known: false, detail: "relative deadline: creation time unknown" };
     const deadline = createdAtMs + rel;
-    const iso = new Date(deadline).toISOString();
+    const iso = fmtDeadline(deadline);
     return now < deadline
       ? { ok: true, known: true, detail: "claimable until about " + iso }
       : { ok: false, known: true, detail: "claim window expired at about " + iso };
@@ -472,11 +488,12 @@ export function planBatchClaim(input) {
   const removedAssets = [];
   if (input.removeZeroBalanceSpamTrustlines) {
     const selectedSet = new Set(selected.map((v) => v.id));
+    const selectedAssets = new Set(selected.filter((v) => v.issuer).map((v) => assetKey(v.code, v.issuer)));
     const seen = new Set();
     for (const v of verdicts) {
       if (v.verdict !== "SPAM" || v.assetKind !== "credit" || selectedSet.has(v.id)) continue;
       const key = assetKey(v.code, v.issuer);
-      if (seen.has(key)) continue;
+      if (seen.has(key) || selectedAssets.has(key)) continue;
       const tl = findTrustline(account, v.code, v.issuer);
       if (!tl) continue;
       const liabilities = stroopsOrZero(tl.buying_liabilities) + stroopsOrZero(tl.selling_liabilities);

@@ -16,7 +16,10 @@ blocked.addSubnet("127.0.0.0", 8, "ipv4");
 blocked.addSubnet("169.254.0.0", 16, "ipv4");
 blocked.addSubnet("172.16.0.0", 12, "ipv4");
 blocked.addSubnet("192.0.0.0", 24, "ipv4");
+blocked.addSubnet("192.0.2.0", 24, "ipv4");
 blocked.addSubnet("192.168.0.0", 16, "ipv4");
+blocked.addSubnet("198.51.100.0", 24, "ipv4");
+blocked.addSubnet("203.0.113.0", 24, "ipv4");
 blocked.addSubnet("224.0.0.0", 4, "ipv4");
 blocked.addSubnet("240.0.0.0", 4, "ipv4");
 // IPv6
@@ -28,20 +31,22 @@ blocked.addSubnet("ff00::", 8, "ipv6");
 blocked.addSubnet("64:ff9b::", 96, "ipv6");
 
 export function isPrivateAddress(address) {
-  const fam = net.isIP(address);
-  if (fam === 4) return blocked.check(address, "ipv4");
+  const clean = String(address || "").split("%")[0].trim();
+  const fam = net.isIP(clean);
+  if (fam === 4) return blocked.check(clean, "ipv4");
   if (fam === 6) {
-    const lower = address.toLowerCase();
-    const m = lower.match(/^::(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/);
+    const lower = clean.toLowerCase();
+    // Handle compressed (::ffff:127.0.0.1) and expanded (0:0:0:0:0:ffff:127.0.0.1) IPv4-mapped IPv6
+    const m = lower.match(/^(?:::|(?:0+:){5})?(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/);
     if (m) return blocked.check(m[1], "ipv4");
-    const hex = lower.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    const hex = lower.match(/^(?:::|(?:0+:){5})ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
     if (hex) {
       const hi = parseInt(hex[1], 16);
       const lo = parseInt(hex[2], 16);
       const v4 = [hi >> 8, hi & 255, lo >> 8, lo & 255].join(".");
       return blocked.check(v4, "ipv4");
     }
-    return blocked.check(address, "ipv6");
+    return blocked.check(clean, "ipv6");
   }
   return true;
 }
@@ -102,7 +107,7 @@ function withDeadline(promise, signal) {
 }
 
 async function assertPublicHost(hostname, signal) {
-  const host = hostname.replace(/^\[|\]$/g, "");
+  const host = hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
   if (net.isIP(host)) {
     if (isPrivateAddress(host)) throw new FetchProblem("BLOCKED", "Address is private or reserved");
     return;
@@ -188,6 +193,8 @@ export async function fetchStellarToml(domain, { timeoutMs = TOML_TIMEOUT_MS } =
         let next;
         try { next = new URL(loc, url); } catch { throw new FetchProblem("HTTP_ERROR", "Bad redirect", { httpStatus: response.status }); }
         if (next.protocol !== "https:") throw new FetchProblem("BLOCKED", "Redirect to non-https URL", { httpStatus: response.status });
+        if (next.port && next.port !== "443") throw new FetchProblem("BLOCKED", "Redirect to non-standard port", { httpStatus: response.status });
+        if (next.username || next.password) throw new FetchProblem("BLOCKED", "Redirect URL contains credentials", { httpStatus: response.status });
         url = next;
         continue;
       }

@@ -2,7 +2,7 @@
 // setOptions signer / weight / threshold changes, permission matrix, lockout
 // verdicts, diff, proposal -> changes, and pasted setOptions XDR parsing.
 // No fetch, no DOM.
-import { TransactionBuilder, FeeBumpTransaction, StrKey, xdr } from "@stellar/stellar-sdk";
+import { TransactionBuilder, FeeBumpTransaction, Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
 import { NETWORKS, isNetwork } from "./networks.js";
 
 /** Horizon account -> SignerState */
@@ -26,6 +26,7 @@ export function readSignerState(account) {
   };
 }
 
+export const MAX_SIGNERS = 20;
 export const GENERAL_SIGNER_TYPES = ["ed25519_public_key", "ed25519_signed_payload"];
 export const SPECIAL_SIGNER_TYPES = ["sha256_hash", "preauth_tx"];
 
@@ -62,7 +63,8 @@ export function isValidSignerKey(key) {
   try {
     if (k.startsWith("G")) return StrKey.isValidEd25519PublicKey(k);
     if (k.startsWith("P")) return StrKey.isValidSignedPayload(k);
-    if (k.startsWith("X") || k.startsWith("T")) return /^[XT][A-Z2-7]{55}$/.test(k);
+    if (k.startsWith("X")) return StrKey.decodeSha256Hash(k).length === 32;
+    if (k.startsWith("T")) return StrKey.decodePreAuthTx(k).length === 32;
   } catch {
     return false;
   }
@@ -312,6 +314,12 @@ export function simulateSignerChange(input) {
     // Nothing changes, but report the existing lock honestly without blocking a no-op.
     warnings.push("The account is already locked: total weight " + matrixAfter.totalWeight + " is below high threshold " + after.thresholds.high + ".");
   }
+  const tooManySigners = after.signers.length > MAX_SIGNERS;
+  if (tooManySigners) {
+    reasons.push(
+      "Stellar allows at most " + MAX_SIGNERS + " extra signers per account (this proposal has " + after.signers.length + "). Submitting would fail with op_too_many_signers."
+    );
+  }
   const finalVerdict = noChange && verdict === "LOCKOUT" ? "OK" : verdict;
 
   return {
@@ -321,7 +329,8 @@ export function simulateSignerChange(input) {
     matrixBefore,
     matrixAfter,
     verdict: finalVerdict,
-    signingAllowed: finalVerdict !== "LOCKOUT" && changes.length > 0,
+    tooManySigners,
+    signingAllowed: finalVerdict !== "LOCKOUT" && !tooManySigners && changes.length > 0,
     noChange,
     reasons,
     warnings,
@@ -358,18 +367,23 @@ export function recoveryChanges(savedState, fromState) {
   return changes;
 }
 
-function bytesToBuf(v) {
+function bytesToU8(v) {
   if (!v) return null;
-  if (v instanceof Uint8Array) return Buffer.from(v);
-  if (typeof v === "string") return Buffer.from(v, "hex");
-  return Buffer.from(Object.values(v));
+  if (v instanceof Uint8Array) return v;
+  if (typeof v === "string") {
+    const clean = v.replace(/^0x/i, "");
+    const out = new Uint8Array(Math.floor(clean.length / 2));
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+    return out;
+  }
+  return Uint8Array.from(Object.values(v));
 }
 
 function signerKeyOf(signer) {
   if (!signer) return null;
   if (signer.ed25519PublicKey) return { key: signer.ed25519PublicKey, type: "ed25519_public_key", weight: Number(signer.weight) };
-  if (signer.sha256Hash) return { key: StrKey.encodeSha256Hash(bytesToBuf(signer.sha256Hash)), type: "sha256_hash", weight: Number(signer.weight) };
-  if (signer.preAuthTx) return { key: StrKey.encodePreAuthTx(bytesToBuf(signer.preAuthTx)), type: "preauth_tx", weight: Number(signer.weight) };
+  if (signer.sha256Hash) return { key: StrKey.encodeSha256Hash(bytesToU8(signer.sha256Hash)), type: "sha256_hash", weight: Number(signer.weight) };
+  if (signer.preAuthTx) return { key: StrKey.encodePreAuthTx(bytesToU8(signer.preAuthTx)), type: "preauth_tx", weight: Number(signer.weight) };
   if (signer.ed25519SignedPayload) {
     const p = signer.ed25519SignedPayload;
     return { key: "P:" + (p.ed25519PublicKey || ""), type: "ed25519_signed_payload", weight: Number(signer.weight) };
@@ -396,6 +410,39 @@ export function parseSetOptionsXdr(xdrB64, network, currentState) {
   }
   if (!tx) throw new Error("could not decode XDR: " + (lastErr ? lastErr.message : "invalid"));
   if (tx instanceof FeeBumpTransaction) tx = tx.innerTransaction;
+  // If signed, detect which network passphrase matches the signature(s).
+  let signatureNetwork = null;
+  if (tx.signatures && tx.signatures.length > 0) {
+    const candidateKeys = new Set([tx.source]);
+    if (currentState) {
+      if (currentState.accountId) candidateKeys.add(currentState.accountId);
+      for (const s of currentState.signers || []) {
+        if (s.key && s.key.startsWith("G")) candidateKeys.add(s.key);
+      }
+    }
+    for (const n of ["mainnet", "testnet"]) {
+      let checkTx;
+      try {
+        checkTx = TransactionBuilder.fromXDR(text, NETWORKS[n].passphrase);
+        if (checkTx instanceof FeeBumpTransaction) checkTx = checkTx.innerTransaction;
+      } catch {
+        continue;
+      }
+      const hash = checkTx.hash();
+      let matched = false;
+      for (const sig of checkTx.signatures) {
+        const rawSig = typeof sig.signature === "function" ? sig.signature() : sig.signature;
+        for (const k of candidateKeys) {
+          try {
+            if (Keypair.fromPublicKey(k).verify(hash, rawSig)) { matched = true; break; }
+          } catch { /* ignore invalid key */ }
+        }
+        if (matched) break;
+      }
+      if (matched) { signatureNetwork = n; net = n; break; }
+    }
+  }
+  const networkMismatch = Boolean(signatureNetwork && isNetwork(network) && signatureNetwork !== network);
   const changes = [];
   const unsupported = [];
   tx.operations.forEach((op, i) => {
@@ -420,7 +467,7 @@ export function parseSetOptionsXdr(xdrB64, network, currentState) {
     if (op.inflationDest) unsupported.push(label + " sets inflation destination (not simulated)");
   });
   void xdr;
-  return { changes, unsupported, source: tx.source, sequence: String(tx.sequence), network: net, operations: tx.operations.length };
+  return { changes, unsupported, source: tx.source, sequence: String(tx.sequence), network: net, signatureNetwork, networkMismatch, operations: tx.operations.length };
 }
 
 /**

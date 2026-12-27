@@ -239,7 +239,9 @@ export function quoteAmmPool(pool, sourceAsset, destinationAsset, mode, amount) 
 export function applyLimit(quoted, mode, toleranceBps = DEFAULT_TOLERANCE_BPS) {
   const q = toStroops(quoted);
   if (q <= 0n) throw new Error("quoted amount must be positive");
-  const bps = BigInt(Math.round(Number(toleranceBps)));
+  const nBps = Number(toleranceBps);
+  if (!Number.isFinite(nBps)) throw new Error("tolerance must be between 0 and 9999 bps");
+  const bps = BigInt(Math.round(nBps));
   if (bps < 0n || bps >= 10000n) throw new Error("tolerance must be between 0 and 9999 bps");
   if (mode === "send") return fromStroops((q * (10000n - bps)) / 10000n);
   if (mode === "receive") return fromStroops(ceilDiv(q * (10000n + bps), 10000n));

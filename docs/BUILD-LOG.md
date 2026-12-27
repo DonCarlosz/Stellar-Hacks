@@ -231,3 +231,23 @@ Environment: Node `v24.24.0`, npm `11.21.2`. Clean clone of `main` at commit `0f
   - Replaced `word-break: break-all` on `.kv dd` with `overflow-wrap: break-word` (keeping `.break-all` only on raw keys/hashes) to eliminate mid-word breaks in ForensicsDrawer.
   - Grouped Build + Sign buttons in `.btn-group`, wrapped SignerCheck's signers table in `.tablewrap`, moved ReceiptTable's empty state outside the table to prevent 375px clipping, equalized `.two` panel heights, and added clear spacing above recovery metadata.
 - **Verification:** 164/164 unit tests pass (including 6 new regression tests in `test/polish-regressions.test.js`), `npm run build` exits 0, `npm run audit:secrets` exits 0, the zero-em-dash grep check returns 0 matches, and Playwright verified zero console errors and zero horizontal overflow across desktop, tablet, and mobile.
+
+## Post-Day 7: Deep Adversarial Protocol & Security Audit (2026-12-27)
+
+- **Browser Crash Fix (Node `Buffer` in `src/core/signercheck.js`):** `bytesToBuf` called `Buffer.from(...)` when decoding pasted `setOptions` XDRs containing `sha256_hash` or `preauth_tx` signers, which threw `ReferenceError: Buffer is not defined` in Vite browser builds (no Node polyfill). Replaced with pure `Uint8Array` (`bytesToU8`) and verified live in headless Chrome.
+- **ClaimBait Protocol Fixes (`src/core/claimbait.js`):**
+  - Fixed `evaluatePredicate` crashing with `RangeError: Invalid time value` when a claimable balance uses large int64 `abs_before_epoch` values (e.g. `9223372036854775807`) beyond JavaScript `Date` bounds (`+/-8.64e15` ms).
+  - Fixed `planBatchClaim` emitting a failing `changeTrust(limit: "0")` (`op_invalid_limit`) when `removeZeroBalanceSpamTrustlines` was enabled and another claimable balance of the same spam asset was selected in the same batch.
+- **PathAudit Protocol Guards (`src/core/pathaudit.js`, `src/lib/pathauditScan.js`, `src/core/xdr.js`):**
+  - Confirmed `applyLimit` uses exact BigInt stroop math (floor for `destMin`, ceil for `sendMax`) and added a finite-number guard on `toleranceBps`.
+  - Added same-asset swap rejection (`XLM -> XLM` or identical `CODE:ISSUER`) directly in `scanPathAudit` and `buildPathPaymentTx` (not just the UI).
+- **SignerCheck & XDR Protocol Limits (`src/core/signercheck.js`, `src/core/xdr.js`, `src/components/SignerCheckView.jsx`):**
+  - Enforced Stellar's 20-signer cap (`MAX_SIGNERS = 20`, `op_too_many_signers`) in `simulateSignerChange` and `SignerCheckView`.
+  - Replaced bare regex validation of `X...`/`T...` signer keys in `isValidSignerKey` with CRC16 checksum verification via `StrKey.decodeSha256Hash` / `StrKey.decodePreAuthTx`.
+  - Mapped `setSigner` targeting the account's own master key to `masterWeight` in `setOptionsOpsForChanges` (avoiding on-chain `op_bad_signer`) and enforced Stellar's 100-op-per-transaction cap in `buildSetOptionsTx` and `buildRecoveryTx`.
+  - Added signature-based network detection in `parseSetOptionsXdr` so signed Mainnet XDRs pasted on Testnet (and vice versa) surface an explicit wrong-network error, preserved `flags` changes when simulating pasted XDRs, fixed the lockout preset when remaining weight >= 255, and removed the duplicate "Could not decode XDR:" error prefix.
+- **Serverless SSRF Hardening (`server/lib/safeFetch.js`):**
+  - Stripped trailing dots in `assertPublicHost` so redirects to `localhost.` or `*.internal.` are blocked before DNS.
+  - Extended `isPrivateAddress` to catch expanded IPv6-mapped IPv4 (`0:0:0:0:0:ffff:127.0.0.1`, hex forms), IPv6 zone IDs (`fe80::1%eth0`), and RFC 5737 documentation subnets.
+  - Blocked redirect targets with non-443 ports or embedded URL credentials.
+- **Verification:** 174/174 unit tests pass (10 new tests in `test/adversarial-audit.test.js`), `npm run build` exits 0, `npm run audit:secrets` exits 0, `git grep` for U+2014 returns 0 matches, and Playwright stress tests (unfunded accounts, malformed keys, rapid Mainnet/Testnet toggling, same-asset/invalid amounts, garbage/payment/sha256_hash/wrong-network pasted XDRs) passed with zero overflow at 1440x900, 768x1024, and 375x812.
