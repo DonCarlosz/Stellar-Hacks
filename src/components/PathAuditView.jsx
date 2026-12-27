@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Verdict from "./Verdict.jsx";
 import XdrInspector from "./XdrInspector.jsx";
-import { scanPathAudit, defaultPair, validateAsset, validateAmount, normalizeAmount, isNativeAsset } from "../lib/pathauditScan.js";
+import { scanPathAudit, defaultPair, validateAsset, validateAmount, validateTolerancePct, normalizeAmount, isNativeAsset } from "../lib/pathauditScan.js";
 import { applyLimit, reconcileReceipt } from "../core/pathaudit.js";
 import { buildPathPaymentTx } from "../core/xdr.js";
-import { getAccount, getTransactionDetails, horizonUrl, describeHorizonError } from "../core/horizon.js";
+import { getAccount, getTransactionDetails, horizonUrl, describeHorizonError, describeSubmissionError } from "../core/horizon.js";
 import { signAndSubmit } from "../lib/freighter.js";
 import ReceiptTable from "./ReceiptTable.jsx";
 import { loadReceipts, addReceipt, clearReceipts, numberedReceipts } from "../lib/receipts.js";
@@ -36,13 +36,13 @@ function AssetPicker({ id, label, value, onChange, error }) {
     <div className="field assetpick">
       <label className="lbl" htmlFor={id + "-code"}>{label}</label>
       <div className="assetrow">
-        <input id={id + "-code"} className="code-input" value={native ? "XLM" : value.code} spellCheck={false} autoComplete="off" maxLength={12}
+        <input id={id + "-code"} className={"code-input" + (error ? " invalid" : "")} value={native ? "XLM" : value.code} spellCheck={false} autoComplete="off" maxLength={12}
           onChange={(e) => {
             const code = e.target.value.trim();
             if (code.toUpperCase() === "XLM") onChange({ code: "XLM", issuer: null });
             else onChange({ code, issuer: native ? "" : value.issuer || "" });
           }} />
-        <input id={id + "-issuer"} className="issuer-input" placeholder={native ? "native (no issuer)" : "Issuer G..."} disabled={native}
+        <input id={id + "-issuer"} className={"issuer-input" + (error && !native ? " invalid" : "")} placeholder={native ? "native (no issuer)" : "Issuer G..."} disabled={native}
           value={native ? "" : value.issuer || ""} spellCheck={false} autoComplete="off"
           onChange={(e) => onChange({ code: value.code, issuer: e.target.value.trim() })} />
         {!native ? <button type="button" className="mini" onClick={() => onChange({ code: "XLM", issuer: null })} title="Set to native XLM">XLM</button> : null}
@@ -79,12 +79,15 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
   const [rcptBusy, setRcptBusy] = useState(false);
   const [rcptMsg, setRcptMsg] = useState(null);
   const runRef = useRef(0);
+  const reconcileRef = useRef(0);
+  const preserveBuiltRef = useRef(false);
   const netRef = useRef(network);
 
-  // Network switch resets the pair to that network's default XLM → USDC.
+  // Network switch resets the pair to that network's default XLM -> USDC.
   useEffect(() => {
     if (netRef.current !== network) {
       netRef.current = network;
+      preserveBuiltRef.current = false;
       setPair(defaultPair(network));
     }
   }, [network]);
@@ -92,6 +95,7 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
   const srcErr = validateAsset(pair.source, "source asset");
   const dstErr = validateAsset(pair.destination, "destination asset");
   const amtErr = validateAmount(amount);
+  const tolErr = validateTolerancePct(tolerancePct);
   const sameErr = !srcErr && !dstErr && (isNativeAsset(pair.source) ? isNativeAsset(pair.destination) : pair.source.code === pair.destination.code && pair.source.issuer === pair.destination.issuer)
     ? "Source and destination assets must differ" : null;
   const inputError = srcErr || dstErr || amtErr || sameErr;
@@ -99,7 +103,9 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
 
   useEffect(() => {
     const run = ++runRef.current;
-    setBuilt(null);
+    const keepBuilt = preserveBuiltRef.current;
+    preserveBuiltRef.current = false;
+    if (!keepBuilt) setBuilt(null);
     setBuildError(null);
     setChosenId(null);
     setAddTrust(false);
@@ -118,10 +124,9 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
   }, [network, mode, pair.source.code, pair.source.issuer, pair.destination.code, pair.destination.issuer, amount, trimmedAccount, inputError, refresh]);
 
   const tolBps = useMemo(() => {
-    const n = Number(tolerancePct);
-    if (!Number.isFinite(n) || n < 0 || n > 50) return 100;
-    return Math.round(n * 100);
-  }, [tolerancePct]);
+    if (tolErr) return null;
+    return Math.round(Number(tolerancePct.trim()) * 100);
+  }, [tolerancePct, tolErr]);
 
   const audit = scan.status === "ok" ? scan.audit : null;
   const routes = audit ? audit.routes : [];
@@ -134,11 +139,13 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
 
   const quoted = chosen ? (mode === "send" ? chosen.destinationAmount : chosen.sourceAmount) : null;
   let limit = null;
-  try { limit = quoted ? applyLimit(quoted, mode, tolBps) : null; } catch { limit = null; }
+  try { limit = quoted && tolBps !== null ? applyLimit(quoted, mode, tolBps) : null; } catch { limit = null; }
   const limitName = mode === "send" ? "destMin" : "sendMax";
 
-  // Receipts are kept per network.
+  // Receipts are kept per network; invalidate any in-flight reconcile on network switch.
   useEffect(() => {
+    reconcileRef.current++;
+    setRcptBusy(false);
     setReceipts(numberedReceipts(loadReceipts(network)));
     setRcptMsg(null);
   }, [network]);
@@ -156,19 +163,22 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
       return;
     }
     const q = rcptQuoted.trim();
-    if (q && !/^\d+(\.\d{1,7})?$/.test(q)) {
+    if (q && validateAmount(q)) {
       setRcptMsg({ level: "bad", text: "Quoted amount must be a positive number with up to 7 decimals." });
       return;
     }
+    const reqId = ++reconcileRef.current;
+    const targetNet = network;
     setRcptBusy(true);
     try {
-      const details = await getTransactionDetails(network, hash);
+      const details = await getTransactionDetails(targetNet, hash);
+      if (reqId !== reconcileRef.current) return;
       if (!details) {
-        setRcptMsg({ level: "bad", text: "Transaction " + hash.slice(0, 8) + "… not found on " + network + ". Check the hash and the network switch." });
+        setRcptMsg({ level: "bad", text: "Transaction " + hash.slice(0, 8) + "… not found on " + targetNet + ". Check the hash and the network switch." });
         return;
       }
       const receipt = reconcileReceipt({
-        network,
+        network: targetNet,
         hash,
         quoted: q || null,
         operations: details.operations,
@@ -180,13 +190,14 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
         setRcptMsg({ level: "bad", text: "Transaction " + hash.slice(0, 8) + "… has no path payment operation, so there is no swap fill to reconcile." });
         return;
       }
-      setReceipts(addReceipt(network, { ...receipt, quotedSource: q ? (rcptQuotedTouched ? "entered" : "audited quote") : null }));
+      setReceipts(addReceipt(targetNet, { ...receipt, quotedSource: q ? (rcptQuotedTouched ? "entered" : "audited quote") : null }));
       const delta = receipt.deltaBps === null ? "delta n/a" : "delta " + (receipt.deltaBps > 0 ? "+" : "") + receipt.deltaBps + " bps";
       setRcptMsg({ level: receipt.status === "FILLED" ? "ok" : "warn", text: "Recorded " + receipt.status + " receipt for " + hash.slice(0, 8) + "…: quoted " + (receipt.quoted ?? "n/a") + ", actual " + (receipt.actual ?? "none (failed)") + ", " + delta + "." });
     } catch (err) {
-      setRcptMsg({ level: "bad", text: err && (err.status !== undefined || err.kind) ? describeHorizonError(err, network, "that transaction") : "Could not reconcile: " + (err && err.message ? err.message : "unknown error") });
+      if (reqId !== reconcileRef.current) return;
+      setRcptMsg({ level: "bad", text: err && (err.status !== undefined || err.kind) ? describeHorizonError(err, targetNet, "that transaction") : "Could not reconcile: " + (err && err.message ? err.message : "unknown error") });
     } finally {
-      setRcptBusy(false);
+      if (reqId === reconcileRef.current) setRcptBusy(false);
     }
   }
 
@@ -196,6 +207,7 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
   const destUnauthorized = !!(acct && acct.destinationTrustline && acct.destinationTrustline.exists && acct.destinationTrustline.authorized === false);
 
   const blockers = [];
+  if (tolErr) blockers.push(tolErr);
   if (audit && !audit.best) blockers.push(audit.noRoute ? "No route found for this size" : "No executable route at this size");
   if (!trimmedAccount) blockers.push("Paste your G... account in the top bar to build the swap XDR");
   else if (acct && acct.accountStatus === "invalid") blockers.push("The account in the top bar is not a valid Stellar public key");
@@ -203,16 +215,18 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
   if (sourceMissing) blockers.push("The account has no trustline for the source asset " + assetText(pair.source) + ", so it cannot send it");
   if (destMissing && !addTrust) blockers.push("The account has no trustline for " + assetText(pair.destination) + ". Tick \"Add changeTrust\" to open it in the same transaction");
   if (destUnauthorized) blockers.push("The destination trustline is not authorized by the issuer");
-  const canBuild = !!chosen && blockers.length === 0 && !building && !executing;
+  const canBuild = !!chosen && !!limit && blockers.length === 0 && !building && !executing;
   const canExecute = canBuild && !walletMismatch;
 
   async function build() {
     setBuildError(null);
     if (!canBuild) return;
+    const runAtStart = runRef.current;
     setBuilding(true);
     try {
       // Reload the sequence right before building so the envelope is current.
       const fresh = await getAccount(network, trimmedAccount);
+      if (runAtStart !== runRef.current) return;
       if (!fresh) throw new Error("account not found on " + network);
       const res = buildPathPaymentTx({
         network,
@@ -236,8 +250,10 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
         warnings: chosen.warnings || [],
       });
     } catch (err) {
-      setBuilt(null);
-      setBuildError("Could not build XDR: " + err.message);
+      if (runAtStart === runRef.current) {
+        setBuilt(null);
+        setBuildError("Could not build XDR: " + describeSubmissionError(err, network));
+      }
     } finally {
       setBuilding(false);
     }
@@ -247,12 +263,15 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
     setBuildError(null);
     setRcptMsg(null);
     if (!canExecute) return;
+    const runAtStart = runRef.current;
+    const targetNet = network;
     setExecuting(true);
     try {
-      const fresh = await getAccount(network, trimmedAccount);
-      if (!fresh) throw new Error("account not found on " + network);
+      const fresh = await getAccount(targetNet, trimmedAccount);
+      if (runAtStart !== runRef.current) return;
+      if (!fresh) throw new Error("account not found on " + targetNet);
       const res = buildPathPaymentTx({
-        network,
+        network: targetNet,
         account: { accountId: trimmedAccount, sequence: fresh.sequence },
         mode,
         sourceAsset: scan.sourceAsset,
@@ -267,11 +286,12 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
       });
       const sub = await signAndSubmit({
         xdr: res.xdr,
-        network,
+        network: targetNet,
         address: (wallet && wallet.connected && wallet.address) || trimmedAccount,
       });
+      if (runAtStart !== runRef.current) return;
       setBuilt({
-        network,
+        network: targetNet,
         state: "SUBMITTED",
         filenamePrefix: "kestrel-swap",
         parts: [{ ...res, signedXdr: sub.signedXdr, submittedHash: sub.hash, ledger: sub.ledger }],
@@ -279,10 +299,10 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
         warnings: chosen.warnings || [],
       });
       // Automatically reconcile and record the audit receipt.
-      const details = await getTransactionDetails(network, sub.hash);
-      if (details) {
+      const details = await getTransactionDetails(targetNet, sub.hash);
+      if (runAtStart === runRef.current && details) {
         const receipt = reconcileReceipt({
-          network,
+          network: targetNet,
           mode,
           hash: sub.hash,
           quoted: quoted || null,
@@ -293,16 +313,19 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
           successful: details.transaction.successful,
           transaction: details.transaction,
         });
-        setReceipts(addReceipt(network, { ...receipt, quotedSource: "audited quote" }));
+        setReceipts(addReceipt(targetNet, { ...receipt, quotedSource: "audited quote" }));
         const delta = receipt.deltaBps === null ? "delta n/a" : "delta " + (receipt.deltaBps > 0 ? "+" : "") + receipt.deltaBps + " bps";
         setRcptMsg({
           level: receipt.status === "FILLED" ? "ok" : "warn",
           text: "Swap confirmed & receipt recorded (" + receipt.status + "): quoted " + (receipt.quoted ?? "n/a") + ", actual " + (receipt.actual ?? "none") + ", " + delta + ".",
         });
       }
+      preserveBuiltRef.current = true;
       setRefresh((n) => n + 1);
     } catch (err) {
-      setBuildError("Swap execution failed: " + (err && err.message ? err.message : "unknown error"));
+      if (runAtStart === runRef.current) {
+        setBuildError("Swap execution failed: " + describeSubmissionError(err, targetNet));
+      }
     } finally {
       setExecuting(false);
     }
@@ -335,15 +358,15 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
           <div className="controls">
             <div className="field"><span className="lbl">Mode</span>
               <div className="seg" id="modeSeg">
-                <button type="button" data-mode="send" className={mode === "send" ? "on" : ""} onClick={() => switchMode("send")}>STRICT-SEND</button>
-                <button type="button" data-mode="receive" className={mode === "receive" ? "on" : ""} onClick={() => switchMode("receive")}>STRICT-RECEIVE</button>
+                <button type="button" data-mode="send" aria-pressed={mode === "send"} className={mode === "send" ? "on" : ""} onClick={() => switchMode("send")}>STRICT-SEND</button>
+                <button type="button" data-mode="receive" aria-pressed={mode === "receive"} className={mode === "receive" ? "on" : ""} onClick={() => switchMode("receive")}>STRICT-RECEIVE</button>
               </div>
             </div>
             <AssetPicker id="src" label="From asset" value={pair.source} error={srcErr} onChange={(v) => setPair((p) => ({ ...p, source: v }))} />
             <AssetPicker id="dst" label="To asset" value={pair.destination} error={dstErr} onChange={(v) => setPair((p) => ({ ...p, destination: v }))} />
             <div className="field">
               <label className="lbl" htmlFor="amt">{mode === "send" ? "Send amount (" + srcCode + ")" : "Receive amount (" + dstCode + ")"}</label>
-              <input type="text" inputMode="decimal" id="amt" className={"amt-input" + (amtErr ? " invalid" : "")} value={amount} autoComplete="off" onChange={(e) => setAmount(e.target.value)} />
+              <input type="text" inputMode="decimal" id="amt" className={"amt-input" + (amtErr ? " invalid" : "")} value={amount} autoComplete="off" aria-invalid={!!amtErr} onChange={(e) => setAmount(e.target.value)} />
             </div>
             <div className="field"><span className="lbl">Presets</span>
               <div className="presets" id="presets">
@@ -353,8 +376,9 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
               </div>
             </div>
             <div className="field">
-              <label className="lbl" htmlFor="tol">Slippage tolerance %</label>
-              <input type="text" inputMode="decimal" id="tol" className="tol-input" value={tolerancePct} autoComplete="off" onChange={(e) => { setTolerancePct(e.target.value); setBuilt(null); }} />
+              <label className="lbl" htmlFor="tol">Slippage %</label>
+              <input type="text" inputMode="decimal" id="tol" className={"tol-input" + (tolErr ? " invalid" : "")} value={tolerancePct} autoComplete="off" aria-invalid={!!tolErr} onChange={(e) => { setTolerancePct(e.target.value); setBuilt(null); }} />
+              {tolErr ? <div className="acct-hint bad" data-tol-error>{tolErr}</div> : null}
             </div>
           </div>
 
@@ -434,15 +458,17 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
             <span>Chosen route: <b data-stat="chosen">{chosen ? chosen.name + " (" + chosen.pathLabel + ")" : "none executable"}</b></span>
             <span>Quoted: <b data-stat="quoted">{quoted ? fmt(quoted) + " " + (mode === "send" ? dstCode : srcCode) : "-"}</b></span>
             <span data-limit-label={limitName}>{limitName}: <b data-stat="limit">{limit ? fmt(limit) : "-"}</b></span>
-            <span className="mono mutedtext">Limit set {tolBps / 100}% from audited quote</span>
+            <span className="mono mutedtext">{tolBps !== null ? "Limit set " + (tolBps / 100) + "% from audited quote" : "Fix slippage tolerance"}</span>
             {scan.status === "ok" ? <span>Fee/op <b>{scan.feeStroops}</b> stroops (p90)</span> : null}
           </div>
           <div className="actions">
             {destMissing ? (
               <label className="switch"><input type="checkbox" id="addTrust" checked={addTrust} onChange={(e) => { setAddTrust(e.target.checked); setBuilt(null); }} /> Add changeTrust to open the {dstCode} trustline (+0.5 XLM reserve)</label>
             ) : null}
-            <button type="button" className="btn" id="buildSwap" onClick={build} disabled={!canBuild}>{building ? "Building…" : "Build swap XDR"}</button>
-            <button type="button" className="btn ghost" id="execSwap" disabled title="Signing and submitting from the browser arrive on Day 5; reconcile a submitted hash below">Execute &amp; record audit receipt</button>
+            <div className="btn-group">
+              <button type="button" className="btn ghost" id="buildSwap" onClick={build} disabled={!canBuild}>{building ? "Building…" : "Build swap XDR"}</button>
+              <button type="button" className="btn" id="execSwap" onClick={executeSwap} disabled={!canExecute} title={walletMismatch ? "Blocked: Freighter network mismatch" : ""}>{executing ? "Executing…" : "Execute & record audit receipt"}</button>
+            </div>
           </div>
         </div>
         {scan.status === "ok" && blockers.length > 0 ? (
@@ -466,7 +492,7 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
             <div className="field">
               <label className="lbl" htmlFor="rcptQuoted">Quoted {mode === "send" ? "destination" : "source"} amount</label>
               <input id="rcptQuoted" className="tol-input wide" placeholder="audited quote" autoComplete="off" value={rcptQuoted}
-                onChange={(e) => { setRcptQuoted(e.target.value); setRcptQuotedTouched(true); }} />
+                onChange={(e) => { setRcptQuoted(e.target.value); setRcptQuotedTouched(true); }} onKeyDown={(e) => { if (e.key === "Enter") reconcile(); }} />
             </div>
             <div className="field"><span className="lbl">&nbsp;</span>
               <div className="actions">

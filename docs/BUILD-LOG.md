@@ -211,3 +211,23 @@ Environment: Node `v24.24.0`, npm `11.21.2`. Clean clone of `main` at commit `0f
 - Owner requirement: zero em dashes (U+2014) anywhere in the repository. All 43 occurrences were replaced with colons, commas or plain hyphens (empty table-cell placeholders now use `-`). `git grep` for U+2014 returns no matches, and a scan of all files outside `node_modules`, `.git` and `dist` finds none.
 - Live deployment after the Day 7 push: `https://kestrel-green-gamma.vercel.app/api/health` returned `"ok": true, "runtime": "vercel"`, and `/testnet-proof.json` on Vercel serves the fresh proof (`generatedAt` `2026-12-27T07:42:11.056Z`).
 - Still manual: live Freighter extension signing (checks 5.7 to 5.10) needs Chrome with the Freighter extension and remains BLOCKED for automated verification, as recorded on Day 5. It is disclosed under Known limitations in the README.
+
+## Post-Day 7: Critical Debug & UI Polish Pass (2026-12-27)
+
+- **SPA URL Routing & Deep Links:** Added `src/lib/routing.js` and wired `App.jsx` to sync the active guard tab with `window.location.pathname` (`/`, `/claimbait`, `/pathaudit`, `/signercheck`) via `history.pushState`, `popstate` (browser Back/Forward), and dynamic `document.title`.
+- **PathAudit Live Execution & Validation Fixes:**
+  - Wired `#execSwap` ("Execute & record audit receipt") to `executeSwap` with proper primary/ghost button hierarchy (fixing a leftover disabled Day 4 placeholder).
+  - Added strict `validateTolerancePct` (0 to 50%, up to 2 decimals) with inline error styling and blocker gating instead of silent fallback to 1%.
+  - Added Stellar int64 stroop ceiling validation (`922,337,203,685.4775807`) in `validateAmount`.
+  - Parallelized `getAccount` inside `scanPathAudit` and enforced exact source+destination asset matching.
+  - Added `reconcileRef` network-switch race guard on receipt reconciliation.
+- **Submission Error Decoding & State Preservation:**
+  - Added `describeSubmissionError` in `src/core/horizon.js` covering Horizon transaction/operation result codes (`tx_bad_seq`, `tx_bad_auth`, `tx_too_late`, `tx_insufficient_balance`, `op_under_dest_min`, `op_over_source_max`, `op_low_reserve`, `op_no_trust`, `op_too_few_offers`, `op_does_not_exist`, etc.) and Freighter error codes.
+  - Fixed post-submission rescan/refresh in ClaimBait, PathAudit, and SignerCheck so refreshing on-chain state no longer wipes the confirmed `SUBMITTED` XDR receipt from `XdrInspector`.
+  - Added stale-run guards and busy states to async XDR build/recovery actions and Enter-key submission on SignerCheck's add-signer and paste-XDR inputs.
+  - Hardened `api/toml.js` with an explicit catch fallback and enabled multi-part XDR Copy/Download in `XdrInspector.jsx`.
+- **Visual & Responsive UI Polish (1440x900, 768x1024, 375x812):**
+  - Aligned TopBar controls on a single baseline by adding the Horizon host hint under Network and deduplicating quick-pick buttons.
+  - Replaced `word-break: break-all` on `.kv dd` with `overflow-wrap: break-word` (keeping `.break-all` only on raw keys/hashes) to eliminate mid-word breaks in ForensicsDrawer.
+  - Grouped Build + Sign buttons in `.btn-group`, wrapped SignerCheck's signers table in `.tablewrap`, moved ReceiptTable's empty state outside the table to prevent 375px clipping, equalized `.two` panel heights, and added clear spacing above recovery metadata.
+- **Verification:** 164/164 unit tests pass (including 6 new regression tests in `test/polish-regressions.test.js`), `npm run build` exits 0, `npm run audit:secrets` exits 0, the zero-em-dash grep check returns 0 matches, and Playwright verified zero console errors and zero horizontal overflow across desktop, tablet, and mobile.

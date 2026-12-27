@@ -7,11 +7,11 @@ import {
 import { evaluateRoutes, midRate, poolMidRate, sameAsset, normalizeAsset } from "../core/pathaudit.js";
 
 export const CIRCLE_USDC = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-// Testnet has no canonical USDC. Until the Day 5 seed script records a demo USDC issuer in
-// testnet-proof.json, the default is an existing testnet USDC that has an XLM pool.
+// Testnet has no canonical USDC. Default is an existing testnet USDC that has an XLM pool.
 export const TESTNET_FALLBACK_USDC = "GCA2TR2NZEZM5DP5K7IHR5GJFMMNLBKZG4VEIZOYZ2ACFBU4NKNTC6S6";
 
 export const XLM = { code: "XLM", issuer: null };
+export const MAX_STROOPS = 9223372036854775807n;
 
 export function defaultPair(network) {
   return {
@@ -35,12 +35,25 @@ export function validateAsset(a, label = "asset") {
   return null;
 }
 
-/** Validate an amount string: positive, up to 7 decimals. */
+/** Validate an amount string: positive, up to 7 decimals, within Stellar int64 stroop limit. */
 export function validateAmount(v) {
   const s = String(v ?? "").trim();
   if (!s) return "Enter an amount";
   if (!/^\d+(\.\d{1,7})?$/.test(s)) return "Amount must be a positive number with up to 7 decimals";
   if (/^0+(\.0+)?$/.test(s)) return "Amount must be greater than zero";
+  const [w, f = ""] = s.split(".");
+  const stroops = BigInt(w || "0") * 10000000n + BigInt(f.padEnd(7, "0"));
+  if (stroops > MAX_STROOPS) return "Amount exceeds Stellar's maximum (922,337,203,685.4775807)";
+  return null;
+}
+
+/** Validate slippage tolerance %: 0 to 50, up to 2 decimal places. */
+export function validateTolerancePct(v) {
+  const s = String(v ?? "").trim();
+  if (!s) return "Enter slippage tolerance (0 to 50%)";
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return "Slippage must be a number from 0 to 50% (up to 2 decimals)";
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0 || n > 50) return "Slippage must be between 0% and 50%";
   return null;
 }
 
@@ -67,14 +80,17 @@ export async function scanPathAudit(network, { mode, sourceAsset, destinationAss
   const dst = normalizeAsset(destinationAsset);
   const out = { status: "ok", network, mode, sourceAsset: src, destinationAsset: dst, amount };
   try {
+    const id = String(accountId || "").trim();
+    const validAccountId = id && StrKey.isValidEd25519PublicKey(id);
     const pathsPromise = mode === "send"
       ? getStrictSendPaths(network, { sourceAsset: src, sourceAmount: amount, destinationAssets: [dst] })
       : getStrictReceivePaths(network, { sourceAssets: [src], destinationAsset: dst, destinationAmount: amount });
-    const [paths, orderBook, pools, feeStats] = await Promise.all([
+    const [paths, orderBook, pools, feeStats, account] = await Promise.all([
       pathsPromise,
       getOrderBook(network, src, dst, 200).catch(() => null),
       getLiquidityPools(network, [src, dst]).catch(() => []),
       getFeeStats(network).catch(() => null),
+      validAccountId ? getAccount(network, id) : Promise.resolve(null),
     ]);
     const pool = (pools || []).find((p) => p.reserves && p.reserves.length === 2) || null;
     let mid = midRate(orderBook);
@@ -83,23 +99,14 @@ export async function scanPathAudit(network, { mode, sourceAsset, destinationAss
       mid = poolMidRate(pool, src, dst);
       midSource = mid ? "pool reserve ratio (order book empty)" : null;
     }
-    // Horizon can return paths to a different destination asset only if asked; keep exact matches.
     const exact = (paths || []).filter((p) => {
+      const s = p.source_asset_type === "native" ? XLM : { code: p.source_asset_code, issuer: p.source_asset_issuer };
       const d = p.destination_asset_type === "native" ? XLM : { code: p.destination_asset_code, issuer: p.destination_asset_issuer };
-      return sameAsset(d, dst);
+      return sameAsset(s, src) && sameAsset(d, dst);
     });
     const audit = evaluateRoutes({ mode, sourceAsset: src, destinationAsset: dst, amount, paths: exact, mid, orderBook, pool });
 
-    let account = null;
-    let accountStatus = "none";
-    const id = String(accountId || "").trim();
-    if (id) {
-      if (!StrKey.isValidEd25519PublicKey(id)) accountStatus = "invalid";
-      else {
-        account = await getAccount(network, id).catch((e) => { throw e; });
-        accountStatus = account ? "ok" : "unfunded";
-      }
-    }
+    const accountStatus = !id ? "none" : !validAccountId ? "invalid" : account ? "ok" : "unfunded";
     const p90 = feeStats && feeStats.fee_charged ? Number(feeStats.fee_charged.p90) : 100;
     const feeStroops = Math.max(100, Number.isFinite(p90) ? p90 : 100);
 

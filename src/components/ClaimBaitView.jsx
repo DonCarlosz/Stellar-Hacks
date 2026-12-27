@@ -5,7 +5,7 @@ import XdrInspector from "./XdrInspector.jsx";
 import { scanClaimables } from "../lib/claimbaitScan.js";
 import { planBatchClaim } from "../core/claimbait.js";
 import { buildBatchClaimTx } from "../core/xdr.js";
-import { getAccount, horizonUrl, describeHorizonError } from "../core/horizon.js";
+import { getAccount, horizonUrl, describeSubmissionError } from "../core/horizon.js";
 import { explorerTxUrl } from "../core/networks.js";
 import { signAndSubmit } from "../lib/freighter.js";
 
@@ -37,16 +37,22 @@ export default function ClaimBaitView({ network, account, wallet, walletMismatch
   const [submitNotice, setSubmitNotice] = useState(null);
   const [rescan, setRescan] = useState(0);
   const runRef = useRef(0);
+  const preserveBuiltRef = useRef(false);
 
   const trimmed = String(account || "").trim();
-  useEffect(() => { setSubmitNotice(null); }, [network, trimmed]);
+  useEffect(() => {
+    preserveBuiltRef.current = false;
+    setSubmitNotice(null);
+  }, [network, trimmed]);
 
-  // Scan whenever network/account changes. Switching network resets everything.
+  // Scan whenever network/account changes or rescan is triggered.
   useEffect(() => {
     const run = ++runRef.current;
+    const keepBuilt = preserveBuiltRef.current;
+    preserveBuiltRef.current = false;
     setSelected({});
     setOpenId(null);
-    setBuilt(null);
+    if (!keepBuilt) setBuilt(null);
     setBuildError(null);
     setCleanup(false);
     if (!trimmed) { setScan({ status: "idle" }); return; }
@@ -55,7 +61,7 @@ export default function ClaimBaitView({ network, account, wallet, walletMismatch
       .then((r) => {
         if (run !== runRef.current) return;
         setScan(r);
-        if (r.status === "ok") {
+        if (r.status === "ok" && r.verdicts.length > 0) {
           // Default selection: SAFE rows that can be claimed now.
           const sel = {};
           for (const v of r.verdicts) if (v.verdict === "SAFE" && v.claimable) sel[v.id] = true;
@@ -85,16 +91,19 @@ export default function ClaimBaitView({ network, account, wallet, walletMismatch
     setOpenId(id);
     setBuilt(null);
     setBuildError(null);
+    setSubmitNotice(null);
   }
 
   function toggleCleanup(v) {
     setCleanup(v);
     setBuilt(null);
     setBuildError(null);
+    setSubmitNotice(null);
   }
 
   function build() {
     setBuildError(null);
+    setSubmitNotice(null);
     try {
       if (!plan || plan.operations.length === 0) { setBuildError("Nothing to build: select at least one claimable balance."); return; }
       const res = buildBatchClaimTx({
@@ -171,9 +180,11 @@ export default function ClaimBaitView({ network, account, wallet, walletMismatch
     setBuildError(null);
     setSubmitNotice(null);
     if (!canSign) return;
+    const runAtStart = runRef.current;
     setSigning(true);
     try {
       const fresh = await getAccount(network, trimmed);
+      if (runAtStart !== runRef.current) return;
       if (!fresh) throw new Error("account not found on " + network);
       const res = buildBatchClaimTx({
         network,
@@ -194,6 +205,7 @@ export default function ClaimBaitView({ network, account, wallet, walletMismatch
           ledger: sub.ledger,
         });
       }
+      if (runAtStart !== runRef.current) return;
       setBuilt({
         network,
         state: "SUBMITTED",
@@ -208,10 +220,13 @@ export default function ClaimBaitView({ network, account, wallet, walletMismatch
         hashes: submittedParts.map((p) => p.submittedHash),
         network,
       });
-      // Refresh pending balances so claimed rows disappear.
+      // Refresh pending balances so claimed rows disappear, while preserving the submitted XDR receipt.
+      preserveBuiltRef.current = true;
       setRescan((n) => n + 1);
     } catch (err) {
-      setBuildError("Signing / submission failed: " + (err && err.message ? err.message : "unknown error"));
+      if (runAtStart === runRef.current) {
+        setBuildError("Signing / submission failed: " + describeSubmissionError(err, network));
+      }
     } finally {
       setSigning(false);
     }
@@ -242,8 +257,10 @@ export default function ClaimBaitView({ network, account, wallet, walletMismatch
             </div>
             <div className="actions">
               <label className="switch"><input type="checkbox" id="dropTrust" checked={cleanup} onChange={(e) => toggleCleanup(e.target.checked)} disabled={scan.status !== "ok"} /> Also remove zero-balance trustlines of spam assets</label>
-              <button type="button" className="btn ghost" id="buildClaim" onClick={build} disabled={!canBuild}>Build safe batch claim XDR</button>
-              <button type="button" className="btn" id="signClaim" onClick={signAndSubmitClaim} disabled={!canSign} title={walletMismatch ? "Blocked: Freighter network mismatch" : ""}>{signing ? "Signing…" : "Sign & submit with Freighter"}</button>
+              <div className="btn-group">
+                <button type="button" className="btn ghost" id="buildClaim" onClick={build} disabled={!canBuild}>Build safe batch claim XDR</button>
+                <button type="button" className="btn" id="signClaim" onClick={signAndSubmitClaim} disabled={!canSign} title={walletMismatch ? "Blocked: Freighter network mismatch" : ""}>{signing ? "Signing…" : "Sign & submit with Freighter"}</button>
+              </div>
             </div>
           </div>
           {plan && (plan.warnings.length > 0 || (plan.blocked && plan.blockers.some((b) => b !== "Nothing selected")) || (cleanup && plan.removedTrustlines === 0)) ? (

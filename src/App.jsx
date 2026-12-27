@@ -6,11 +6,17 @@ import PathAuditView from "./components/PathAuditView.jsx";
 import SignerCheckView from "./components/SignerCheckView.jsx";
 import { getHealth } from "./lib/api.js";
 import { checkNetworkMatch, connectFreighter, getFreighterState } from "./lib/freighter.js";
+import { guardFromPath, pathForGuard, titleForGuard } from "./lib/routing.js";
+
+function initialGuard() {
+  if (typeof window === "undefined") return "claim";
+  return guardFromPath(window.location.pathname);
+}
 
 export default function App() {
   const [network, setNetwork] = useState("mainnet");
   const [account, setAccount] = useState("");
-  const [guard, setGuard] = useState("claim");
+  const [guard, setGuard] = useState(initialGuard);
   const [health, setHealth] = useState(null);
   const [demoAccounts, setDemoAccounts] = useState(null);
   const [wallet, setWallet] = useState({
@@ -21,6 +27,27 @@ export default function App() {
     error: null,
     busy: false,
   });
+
+  // Keep active guard synced with browser Back / Forward navigation.
+  useEffect(() => {
+    const onPop = () => setGuard(guardFromPath(window.location.pathname));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    document.title = titleForGuard(guard);
+  }, [guard]);
+
+  const changeGuard = useCallback((next) => {
+    setGuard(next);
+    if (typeof window !== "undefined" && window.history && window.history.pushState) {
+      const target = pathForGuard(next);
+      if (window.location.pathname !== target) {
+        window.history.pushState({ guard: next }, "", target);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -112,7 +139,7 @@ export default function App() {
           </div>
         </div>
       ) : null}
-      <GuardTabs active={guard} onChange={setGuard} />
+      <GuardTabs active={guard} onChange={changeGuard} />
       {guard === "claim" && (
         <ClaimBaitView
           network={network}
@@ -136,6 +163,7 @@ export default function App() {
           network={network}
           account={account}
           onUseAccount={setAccount}
+          demoAccounts={demoAccounts}
           wallet={wallet}
           walletMismatch={walletMismatch}
           onConnectWallet={handleConnectWallet}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
 import { FREIGHTER_INSTALL_URL } from "../lib/freighter.js";
+import { horizonUrl } from "../core/horizon.js";
 
 const QUICK_KEY = "kestrel.quickAccounts";
 
@@ -54,14 +55,22 @@ export default function TopBar({
   }
 
   const picks = [];
+  const seenValues = new Set();
+  function addPick(label, value) {
+    if (!value || seenValues.has(value)) return;
+    seenValues.add(value);
+    picks.push({ label, value });
+  }
   if (network === "testnet" && demoAccounts) {
-    if (demoAccounts.claimant) picks.push({ label: "CLAIMANT", value: demoAccounts.claimant });
-    if (demoAccounts.multisig) picks.push({ label: "MULTISIG", value: demoAccounts.multisig });
+    addPick("CLAIMANT", demoAccounts.claimant);
+    addPick("MULTISIG", demoAccounts.multisig);
   }
-  if (quick[network]) picks.push({ label: network === "testnet" ? "SAVED" : "SAVED", value: quick[network] });
+  if (quick[network]) addPick("SAVED", quick[network]);
   if (wallet && wallet.connected && wallet.address && wallet.address !== trimmed) {
-    picks.push({ label: "WALLET", value: wallet.address });
+    addPick("WALLET", wallet.address);
   }
+
+  const horizonHost = horizonUrl(network).replace(/^https?:\/\//, "");
 
   return (
     <header className="topbar">
@@ -84,6 +93,7 @@ export default function TopBar({
           <button type="button" data-net="mainnet" aria-pressed={network === "mainnet"} className={network === "mainnet" ? "on" : ""} onClick={() => onNetworkChange("mainnet")}>MAINNET</button>
           <button type="button" data-net="testnet" aria-pressed={network === "testnet"} className={network === "testnet" ? "on" : ""} onClick={() => onNetworkChange("testnet")}>TESTNET</button>
         </div>
+        <div className="acct-hint">{horizonHost}</div>
       </div>
 
       <div className="ctl">
@@ -107,14 +117,14 @@ export default function TopBar({
             </div>
           )}
         </div>
-        <div className={"acct-hint" + (invalid ? " bad" : "")}>
+        <div className={"acct-hint" + (invalid ? " bad" : "")} aria-live="polite">
           {invalid ? "Not a valid Stellar public key (G...)" : trimmed ? "Account set" : "No account selected"}
         </div>
       </div>
 
       <div className="ctl">
-        <label>Wallet (Freighter)</label>
-        <div className="wallet-row" data-wallet-state={wallet && wallet.connected ? "connected" : wallet && wallet.available === false ? "missing" : "disconnected"}>
+        <label id="walletLabel">Wallet (Freighter)</label>
+        <div className="wallet-row" aria-labelledby="walletLabel" data-wallet-state={wallet && wallet.connected ? "connected" : wallet && wallet.available === false ? "missing" : "disconnected"}>
           {wallet && wallet.connected ? (
             <>
               <span className={"wallet-pill" + (walletMismatch ? " bad" : "")} title={wallet.address} data-wallet-addr={wallet.address}>
@@ -131,14 +141,14 @@ export default function TopBar({
           )}
         </div>
         {wallet && wallet.error ? (
-          <div className="acct-hint bad" data-wallet-error>
+          <div className="acct-hint bad" data-wallet-error aria-live="polite">
             {wallet.error}{" "}
             {wallet.available === false ? (
               <a href={FREIGHTER_INSTALL_URL} target="_blank" rel="noreferrer">Install Freighter</a>
             ) : null}
           </div>
         ) : (
-          <div className="acct-hint">
+          <div className="acct-hint" aria-live="polite">
             {wallet && wallet.connected
               ? (walletMismatch ? "Switch Freighter network to match" : "Ready to sign")
               : (status ? status.text : "Read-only + unsigned XDR ready")}

@@ -67,6 +67,8 @@ export default async function handler(req, res) {
       orgName: parsed.orgName,
       fetchedAt: new Date().toISOString(),
     }, { "Cache-Control": "s-maxage=600, stale-while-revalidate=3600" });
+  } catch {
+    sendJson(req, res, 200, notFound(domain, "FETCH_ERROR", null), { "Cache-Control": "s-maxage=60" });
   } finally {
     release();
   }

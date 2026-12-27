@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { describeTx } from "../core/xdr.js";
 import { explorerTxUrl } from "../core/networks.js";
 
@@ -31,23 +31,31 @@ function downloadText(filename, text) {
   }
 }
 
-/**
- * XDR inspector strip shown at the end of every guard.
- * built: null when nothing is built, otherwise
- *   {
- *     network,
- *     state?: "UNSIGNED" | "SIGNED" | "SUBMITTED",
- *     parts: [{ xdr, hash, decoded, signedXdr?, submittedHash?, ledger? }],
- *     reserveDeltaXlm?, plan?, guardNote?, blockers?, warnings?,
- *     filenamePrefix?
- *   }
- */
+async function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    await navigator.clipboard.writeText(text);
+    return true;
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand("copy");
+  ta.remove();
+  return ok;
+}
+
 export default function XdrInspector({
   title = "UNSIGNED BATCH CLAIM",
   built,
   emptyHint = "> tick the balances to claim, then build",
 }) {
   const [copiedIdx, setCopiedIdx] = useState(null);
+
+  useEffect(() => { setCopiedIdx(null); }, [built]);
 
   if (!built) {
     return (
@@ -73,15 +81,17 @@ export default function XdrInspector({
       ? "SIGNED · OFFLINE"
       : "UNSIGNED" + (parts.length > 1 ? " · " + parts.length + " TRANSACTIONS" : "");
 
-  async function copyXdr(text, idx) {
+  const allXdrs = parts.map((p) => p.signedXdr || p.xdr).join("\n");
+
+  async function handleCopy(text, idx) {
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
+      const ok = await copyText(text);
+      if (ok) {
         setCopiedIdx(idx);
         setTimeout(() => setCopiedIdx((c) => (c === idx ? null : c)), 1800);
       }
     } catch {
-      // Clipboard may be unavailable in insecure contexts.
+      // Clipboard may be blocked in restricted contexts.
     }
   }
 
@@ -91,21 +101,21 @@ export default function XdrInspector({
         <div className="xdrhead">
           <span>XDR INSPECTOR · {title}</span>
           <div className="xdrhead-right">
-            {parts.length === 1 ? (
+            {parts.length >= 1 ? (
               <>
                 <button
                   type="button"
                   className="xdrbtn"
                   data-xdr-copy="0"
-                  onClick={() => copyXdr(parts[0].signedXdr || parts[0].xdr, 0)}
+                  onClick={() => handleCopy(parts.length === 1 ? (parts[0].signedXdr || parts[0].xdr) : allXdrs, "all")}
                 >
-                  {copiedIdx === 0 ? "Copied" : "Copy XDR"}
+                  {copiedIdx === "all" ? "Copied" : parts.length > 1 ? "Copy all XDRs" : "Copy XDR"}
                 </button>
                 <button
                   type="button"
                   className="xdrbtn"
                   data-xdr-download="0"
-                  onClick={() => downloadText((built.filenamePrefix || "kestrel-tx") + "-" + built.network + ".xdr.txt", (parts[0].signedXdr || parts[0].xdr) + "\n")}
+                  onClick={() => downloadText((built.filenamePrefix || "kestrel-tx") + "-" + built.network + ".xdr.txt", allXdrs + "\n")}
                 >
                   Download .xdr
                 </button>

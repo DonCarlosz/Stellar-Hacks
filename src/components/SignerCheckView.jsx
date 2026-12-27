@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
 import PermissionMatrix from "./PermissionMatrix.jsx";
 import XdrInspector from "./XdrInspector.jsx";
-import { getAccount, horizonUrl, describeHorizonError, horizonErrorKind } from "../core/horizon.js";
+import { getAccount, horizonUrl, describeHorizonError, describeSubmissionError, horizonErrorKind } from "../core/horizon.js";
 import { signAndSubmit, signWithFreighter } from "../lib/freighter.js";
 import {
-  readSignerState, simulateSignerChange, cloneState, recoverySlotStatus, isByte, isValidSignerKey, signerTypeFromKey, SPECIAL_SIGNER_TYPES,
+  readSignerState, simulateSignerChange, recoverySlotStatus, isByte, isValidSignerKey, signerTypeFromKey, SPECIAL_SIGNER_TYPES,
 } from "../core/signercheck.js";
-import { buildSetOptionsTx, buildRecoveryTx, decodeTx } from "../core/xdr.js";
+import { buildSetOptionsTx, buildRecoveryTx } from "../core/xdr.js";
 
 const SAMPLE_MULTISIG = {
   mainnet: "GB6M33KMMTBPJWIADNVGJWOVOITQQBDUQFJLVF6V4KUSOWWNGMOXEDVX",
@@ -60,18 +60,19 @@ function proposalToState(p, base) {
 }
 
 function WeightControl({ id, label, sub, value, onChange, current }) {
-  const n = isByte(value) ? Number(value) : 0;
+  const valid = isByte(value);
+  const n = valid ? Number(value) : 0;
   const changed = current !== undefined && String(current) !== String(value);
   return (
     <div className={"sl" + (changed ? " changed" : "")} data-field={id}>
       <label className="lbl" htmlFor={id}>{label}{sub ? <span className="sub"> {sub}</span> : null}{changed ? <span className="chg"> ~ was {current}</span> : null}</label>
       <input id={id} type="range" min="0" max="255" step="1" value={n} onChange={(e) => onChange(e.target.value)} aria-label={label + " slider"} />
-      <input type="number" min="0" max="255" step="1" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} data-input={id} />
+      <input type="number" min="0" max="255" step="1" className={valid ? "" : "invalid"} aria-invalid={!valid} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} data-input={id} />
     </div>
   );
 }
 
-export default function SignerCheckView({ network, account, onUseAccount, wallet, walletMismatch }) {
+export default function SignerCheckView({ network, account, onUseAccount, demoAccounts, wallet, walletMismatch }) {
   const [load, setLoad] = useState({ status: "idle" });
   const [proposal, setProposal] = useState(null);
   const [preset, setPreset] = useState(null);
@@ -80,19 +81,31 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
   const [newKey, setNewKey] = useState("");
   const [newKeyErr, setNewKeyErr] = useState(null);
   const [builtProposal, setBuiltProposal] = useState(null);
+  const [buildingProposal, setBuildingProposal] = useState(false);
   const [buildErr, setBuildErr] = useState(null);
   const [signingProposal, setSigningProposal] = useState(false);
   const [recovery, setRecovery] = useState(null);
+  const [buildingRecovery, setBuildingRecovery] = useState(false);
   const [recoveryErr, setRecoveryErr] = useState(null);
   const [signingRecovery, setSigningRecovery] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const runRef = useRef(0);
+  const preserveBuiltRef = useRef(false);
 
   const id = String(account || "").trim();
 
   useEffect(() => {
+    preserveBuiltRef.current = false;
+    setPasted("");
+    setNewKey("");
+    setNewKeyErr(null);
+  }, [network, id]);
+
+  useEffect(() => {
     const run = ++runRef.current;
-    setBuiltProposal(null);
+    const keepBuilt = preserveBuiltRef.current;
+    preserveBuiltRef.current = false;
+    if (!keepBuilt) setBuiltProposal(null);
     setRecovery(null);
     setBuildErr(null);
     setRecoveryErr(null);
@@ -198,7 +211,6 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
       setBuiltProposal(null);
       setRecovery(null);
       setPasteInfo({ level: "ok", text: "Loaded " + parsed.changes.length + " change(s) from the pasted XDR (" + parsed.operations + " operation(s), " + parsed.network + ")." + (parsed.unsupported.length ? " Not simulated: " + parsed.unsupported.join("; ") : "") });
-      void decodeTx;
     } catch (err) {
       setPasteInfo({ level: "bad", text: "Could not decode XDR: " + err.message });
     }
@@ -206,10 +218,10 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
 
   const lockout = !!(sim && sim.verdict === "LOCKOUT");
   const currentLocked = !!(sim && !sim.error && !sim.matrixBefore.high.reachable);
-  const canBuildProposal = !!(sim && !sim.error && sim.signingAllowed && !lockout);
-  const canSignProposal = canBuildProposal && !walletMismatch && !signingProposal;
-  const canSignRecovery = !!(recovery && recovery.parts && recovery.parts[0] && !walletMismatch && !signingRecovery);
-  const canRecover = !!(sim && !sim.error && sim.matrixBefore.high.reachable);
+  const canBuildProposal = !!(sim && !sim.error && sim.signingAllowed && !lockout && !buildingProposal && !signingProposal);
+  const canSignProposal = canBuildProposal && !walletMismatch;
+  const canSignRecovery = !!(recovery && recovery.parts && recovery.parts[0] && !walletMismatch && !signingRecovery && !buildingRecovery);
+  const canRecover = !!(sim && !sim.error && sim.matrixBefore.high.reachable && !buildingRecovery && !signingRecovery);
 
   async function freshSequence() {
     const acc = await getAccount(network, id);
@@ -220,29 +232,43 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
   async function buildProposal() {
     setBuildErr(null);
     if (!canBuildProposal) return;
+    const runAtStart = runRef.current;
+    setBuildingProposal(true);
     try {
       const sequence = await freshSequence();
+      if (runAtStart !== runRef.current) return;
       const res = buildSetOptionsTx({ network, account: { accountId: id, sequence }, changes: sim.changes });
       setBuiltProposal({ network, filenamePrefix: "kestrel-setoptions", parts: [res], warnings: sim.warnings.filter((w) => !w.startsWith("Not simulated")) });
     } catch (err) {
-      setBuiltProposal(null);
-      setBuildErr("Could not build setOptions XDR: " + err.message);
+      if (runAtStart === runRef.current) {
+        setBuiltProposal(null);
+        setBuildErr("Could not build setOptions XDR: " + describeSubmissionError(err, network));
+      }
+    } finally {
+      setBuildingProposal(false);
     }
   }
 
   async function generateRecovery() {
     setRecoveryErr(null);
     if (!canRecover) return;
+    const runAtStart = runRef.current;
+    setBuildingRecovery(true);
     try {
       const sequence = await freshSequence();
+      if (runAtStart !== runRef.current) return;
       const fromState = sim.after;
       const res = buildRecoveryTx({ network, account: { accountId: id, sequence }, savedState: state, currentSequence: sequence, fromState });
       const slot = recoverySlotStatus(sequence, res);
       const passed = slot.status === "passed";
       setRecovery({ network, filenamePrefix: "kestrel-recovery", parts: [res], minSeqNum: res.minSeqNum, seqNum: res.seqNum, passed, sequence });
     } catch (err) {
-      setRecovery(null);
-      setRecoveryErr("Could not build recovery XDR: " + err.message);
+      if (runAtStart === runRef.current) {
+        setRecovery(null);
+        setRecoveryErr("Could not build recovery XDR: " + describeSubmissionError(err, network));
+      }
+    } finally {
+      setBuildingRecovery(false);
     }
   }
 
@@ -250,15 +276,18 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
     setBuildErr(null);
     // Hard guard: never sign a LOCKOUT proposal.
     if (!canSignProposal || lockout) return;
+    const runAtStart = runRef.current;
     setSigningProposal(true);
     try {
       const sequence = await freshSequence();
+      if (runAtStart !== runRef.current) return;
       const res = buildSetOptionsTx({ network, account: { accountId: id, sequence }, changes: sim.changes });
       const sub = await signAndSubmit({
         xdr: res.xdr,
         network,
         address: (wallet && wallet.connected && wallet.address) || id,
       });
+      if (runAtStart !== runRef.current) return;
       setBuiltProposal({
         network,
         state: "SUBMITTED",
@@ -266,9 +295,12 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
         parts: [{ ...res, signedXdr: sub.signedXdr, submittedHash: sub.hash, ledger: sub.ledger }],
         warnings: sim.warnings.filter((w) => !w.startsWith("Not simulated")),
       });
+      preserveBuiltRef.current = true;
       setRefresh((n) => n + 1);
     } catch (err) {
-      setBuildErr("Signing / submission failed: " + (err && err.message ? err.message : "unknown error"));
+      if (runAtStart === runRef.current) {
+        setBuildErr("Signing / submission failed: " + describeSubmissionError(err, network));
+      }
     } finally {
       setSigningProposal(false);
     }
@@ -277,6 +309,7 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
   async function signRecoveryOffline() {
     setRecoveryErr(null);
     if (!canSignRecovery) return;
+    const runAtStart = runRef.current;
     setSigningRecovery(true);
     try {
       const basePart = recovery.parts[0];
@@ -285,19 +318,23 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
         network,
         address: (wallet && wallet.connected && wallet.address) || id,
       });
+      if (runAtStart !== runRef.current) return;
       setRecovery((prev) => prev ? {
         ...prev,
         state: "SIGNED",
         parts: [{ ...prev.parts[0], signedXdr: signed.signedXdr }],
       } : prev);
     } catch (err) {
-      setRecoveryErr("Could not sign recovery envelope: " + (err && err.message ? err.message : "unknown error"));
+      if (runAtStart === runRef.current) {
+        setRecoveryErr("Could not sign recovery envelope: " + describeSubmissionError(err, network));
+      }
     } finally {
       setSigningRecovery(false);
     }
   }
 
   const host = horizonUrl(network).replace("https://", "");
+  const sampleAccount = (network === "testnet" && demoAccounts && demoAccounts.multisig) || SAMPLE_MULTISIG[network];
 
   return (
     <section id="view-signer" className="stack" role="tabpanel" aria-labelledby="tab-signer" data-panel="signer" data-load={load.status} data-verdict={sim && !sim.error ? sim.verdict : ""}>
@@ -307,7 +344,7 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
           {load.status === "idle" ? (
             <div className="empty" data-state="idle">
               Paste a G... account in the top bar to read its signers, weights and thresholds.
-              <div className="presets mt center"><button type="button" data-sample="multisig" onClick={() => onUseAccount && onUseAccount(SAMPLE_MULTISIG[network])}>Use sample {network} multisig {short(SAMPLE_MULTISIG[network], 6)}</button></div>
+              <div className="presets mt center"><button type="button" data-sample="multisig" onClick={() => onUseAccount && onUseAccount(sampleAccount)}>Use sample {network} multisig {short(sampleAccount, 6)}</button></div>
             </div>
           ) : null}
           {load.status === "loading" ? <div className="empty" data-state="loading"><span className="spinner" aria-hidden="true" />Reading account signers from {host}… Slow Horizon responses are retried automatically.</div> : null}
@@ -329,17 +366,19 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
                 <span className="meta">{host} · /accounts/{short(id, 4)} · seq {state.sequence} · <button type="button" className="linkbtn" onClick={() => setRefresh((n) => n + 1)}>Refresh</button></span>
               </div>
               <div className="pbody">
-                <table data-table="signers" className="signers">
-                  <thead><tr><th>Signer</th><th>Key</th><th>Type</th><th className="num">Weight</th></tr></thead>
-                  <tbody>
-                    <tr data-signer="master"><td>Master key</td><td className="mono" title={state.accountId}>{short(state.accountId, 6)}</td><td className="mono">ed25519{state.masterWeight === 0 ? " · disabled" : ""}</td><td className="num" data-master-weight>{state.masterWeight}</td></tr>
-                    {state.signers.map((s, i) => (
-                      <tr key={s.key} data-signer={s.key}>
-                        <td>Co-signer {letter(i)}</td><td className="mono" title={s.key}>{short(s.key, 6)}</td><td className="mono">{(s.type || "").replace(/_/g, " ")}</td><td className="num">{s.weight}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="tablewrap">
+                  <table data-table="signers" className="signers">
+                    <thead><tr><th>Signer</th><th>Key</th><th>Type</th><th className="num">Weight</th></tr></thead>
+                    <tbody>
+                      <tr data-signer="master"><td>Master key</td><td className="mono" title={state.accountId}>{short(state.accountId, 6)}</td><td className="mono">ed25519{state.masterWeight === 0 ? " · disabled" : ""}</td><td className="num" data-master-weight>{state.masterWeight}</td></tr>
+                      {state.signers.map((s, i) => (
+                        <tr key={s.key} data-signer={s.key}>
+                          <td>Co-signer {letter(i)}</td><td className="mono" title={s.key}>{short(s.key, 6)}</td><td className="mono">{(s.type || "").replace(/_/g, " ")}</td><td className="num">{s.weight}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
                 {state.signers.length === 0 ? <div className="note pad">No additional signers: this account is controlled by its master key alone.</div> : null}
                 <dl className="kv thr" data-thresholds>
                   <dt>Low threshold</dt><dd className="mono">{state.thresholds.low}</dd>
@@ -373,7 +412,8 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
                   </div>
                 ) : null}
                 <div className="addsigner">
-                  <input id="newSigner" className="hash-input" placeholder="Add a signer: G... public key" value={newKey} spellCheck={false} autoComplete="off" onChange={(e) => setNewKey(e.target.value)} />
+                  <input id="newSigner" className="hash-input" placeholder="Add a signer: G... public key" value={newKey} spellCheck={false} autoComplete="off"
+                    onChange={(e) => setNewKey(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addSigner(); }} />
                   <button type="button" className="btn ghost" id="addSigner" onClick={addSigner}>Add signer</button>
                 </div>
                 {newKeyErr ? <div className="acct-hint bad">{newKeyErr}</div> : null}
@@ -385,7 +425,8 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
                 <div className="pastexdr">
                   <label className="lbl" htmlFor="pasteXdr">Or paste a setOptions transaction XDR</label>
                   <div className="addsigner">
-                    <input id="pasteXdr" className="hash-input" placeholder="AAAAAgAAAA… base64 envelope" value={pasted} spellCheck={false} autoComplete="off" onChange={(e) => setPasted(e.target.value)} />
+                    <input id="pasteXdr" className="hash-input" placeholder="AAAAAgAAAA… base64 envelope" value={pasted} spellCheck={false} autoComplete="off"
+                      onChange={(e) => setPasted(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && pasted.trim()) pasteXdr(); }} />
                     <button type="button" className="btn ghost" id="loadXdr" onClick={pasteXdr} disabled={!pasted.trim()}>Simulate pasted XDR</button>
                   </div>
                   {pasteInfo ? <div className={"msg " + pasteInfo.level} data-paste-msg>{pasteInfo.text}</div> : null}
@@ -425,8 +466,10 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
                   <span>Signing <b data-stat="signing">{canBuildProposal ? "allowed" : "blocked"}</b></span>
                 </div>
                 <div className="actions">
-                  <button type="button" className="btn ghost" id="buildSetOptions" onClick={buildProposal} disabled={!canBuildProposal} title={lockout ? "Blocked: lockout detected" : ""}>Build setOptions XDR</button>
-                  <button type="button" className="btn" id="signSetOptions" onClick={signProposal} disabled={!canSignProposal} title={lockout ? "Blocked: lockout detected" : walletMismatch ? "Blocked: Freighter network mismatch" : ""}>{signingProposal ? "Signing…" : "Sign setOptions"}</button>
+                  <div className="btn-group">
+                    <button type="button" className="btn ghost" id="buildSetOptions" onClick={buildProposal} disabled={!canBuildProposal} title={lockout ? "Blocked: lockout detected" : ""}>{buildingProposal ? "Building…" : "Build setOptions XDR"}</button>
+                    <button type="button" className="btn" id="signSetOptions" onClick={signProposal} disabled={!canSignProposal} title={lockout ? "Blocked: lockout detected" : walletMismatch ? "Blocked: Freighter network mismatch" : ""}>{signingProposal ? "Signing…" : "Sign setOptions"}</button>
+                  </div>
                 </div>
               </div>
               {lockout ? <div className="planmsgs"><div className="msg bad" data-lock-block>LOCKOUT DETECTED: building and signing this setOptions change is blocked.</div></div> : null}
@@ -440,7 +483,7 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
             <div className="phead">
               <h2>Pre-signed recovery</h2>
               <div className="actions">
-                <button type="button" className="btn ghost" id="genRecovery" onClick={generateRecovery} disabled={!canRecover} title={currentLocked ? "Current signers cannot reach the high threshold" : ""}>Generate recovery XDR</button>
+                <button type="button" className="btn ghost" id="genRecovery" onClick={generateRecovery} disabled={!canRecover} title={currentLocked ? "Current signers cannot reach the high threshold" : ""}>{buildingRecovery ? "Generating…" : "Generate recovery XDR"}</button>
                 <button type="button" className="btn" id="signRecovery" onClick={signRecoveryOffline} disabled={!canSignRecovery} title={walletMismatch ? "Blocked: Freighter network mismatch" : "Sign offline with Freighter without submitting"}>{signingRecovery ? "Signing…" : "Sign recovery envelope (offline)"}</button>
               </div>
             </div>
@@ -449,11 +492,11 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
               {currentLocked ? <div className="msg bad">The current signers cannot reach the high threshold, so a recovery envelope could not be authorized now.</div> : null}
               {lockout ? <div className="msg warn" data-recovery-note>The proposed change would lock the account. If it were ever applied, this recovery envelope (signed beforehand by the current signers) is what restores the current signer set.</div> : null}
               {recovery ? (
-                <dl className="kv" data-recovery-meta>
+                <dl className="kv recovery-kv" data-recovery-meta>
                   <dt>minSeqNum</dt><dd className="mono">{recovery.minSeqNum}</dd>
                   <dt>seqNum</dt><dd className="mono">{recovery.seqNum} (current sequence + 1,000,000)</dd>
                   <dt>Valid while</dt><dd className="mono">{recovery.minSeqNum} ≤ account sequence &lt; {recovery.seqNum}</dd>
-                  <dt>Hash to pre-sign</dt><dd className="mono">{recovery.parts[0].hash}</dd>
+                  <dt>Hash to pre-sign</dt><dd className="mono break-all">{recovery.parts[0].hash}</dd>
                 </dl>
               ) : null}
               {recovery && recovery.passed ? <div className="msg bad">The account sequence is at or past the recovery seqNum; this envelope can no longer be used.</div> : null}

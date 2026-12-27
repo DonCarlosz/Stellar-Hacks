@@ -269,3 +269,56 @@ export async function submitTransaction(network, signedXdr) {
   }
   return { hash: body.hash, ledger: body.ledger, successful: body.successful };
 }
+
+const TX_CODE_MESSAGES = {
+  tx_bad_seq: "Account sequence number changed before submission. Try again to build with a fresh sequence.",
+  tx_bad_auth: "Transaction signatures did not meet the required threshold for this account.",
+  tx_bad_auth_extra: "Too many signatures were attached to this transaction.",
+  tx_insufficient_balance: "Account XLM balance is too low to cover the fee and reserve.",
+  tx_insufficient_fee: "Transaction fee was below the current network base fee.",
+  tx_too_late: "Transaction time window expired before Horizon accepted it. Build a fresh XDR and retry.",
+  tx_too_early: "Transaction time window has not started yet. Wait a few seconds and retry.",
+  tx_no_source_account: "Source account does not exist on this network.",
+};
+
+const OP_CODE_MESSAGES = {
+  op_under_dest_min: "Swap aborted safely: live fill fell below your destMin protection limit.",
+  op_over_source_max: "Swap aborted safely: live cost exceeded your sendMax protection limit.",
+  op_too_few_offers: "Not enough liquidity on the order book or AMM pool to fill this swap.",
+  op_low_reserve: "Not enough spendable XLM reserve for this operation (+0.5 XLM per new trustline or signer).",
+  op_no_trust: "Account is missing a required trustline for this asset.",
+  op_not_authorized: "Trustline is not authorized by the asset issuer.",
+  op_does_not_exist: "That claimable balance no longer exists (it may already have been claimed).",
+  op_cannot_claim: "This account cannot claim that balance right now (predicate not met).",
+  op_bad_flags: "Account flags prevent this SetOptions change.",
+  op_cant_change: "Account is marked AUTH_IMMUTABLE and cannot change those options.",
+  op_too_many_signers: "Account already has the maximum number of signers (20).",
+  op_underfunded: "Account does not have enough balance to send this amount.",
+  op_line_full: "Destination trustline limit would be exceeded by this amount.",
+};
+
+/** Actionable, human-readable message for a failed Freighter sign or Horizon submission. */
+export function describeSubmissionError(err, network) {
+  if (!err) return "Unknown signing or submission error.";
+  if (err.code && ["NOT_INSTALLED", "NETWORK_MISMATCH", "SIGN_FAILED", "NO_XDR", "BAD_NETWORK", "NETWORK_ERROR"].includes(err.code)) {
+    return err.message || "Freighter signing failed.";
+  }
+  const codes = err.resultCodes;
+  if (codes && typeof codes === "object") {
+    const opCodes = Array.isArray(codes.operations) ? codes.operations : [];
+    const failedOp = opCodes.find((c) => c && c !== "op_success");
+    if (failedOp && OP_CODE_MESSAGES[failedOp]) {
+      return OP_CODE_MESSAGES[failedOp] + " (" + failedOp + ")";
+    }
+    if (codes.transaction && TX_CODE_MESSAGES[codes.transaction]) {
+      return TX_CODE_MESSAGES[codes.transaction] + " (" + codes.transaction + ")";
+    }
+    if (failedOp) return "Transaction rejected by Horizon (" + failedOp + ").";
+    if (codes.transaction) return "Transaction rejected by Horizon (" + codes.transaction + ").";
+  }
+  const kind = horizonErrorKind(err);
+  if (kind === "timeout" || kind === "unreachable" || kind === "rate_limited" || kind === "server") {
+    return describeHorizonError(err, network, "transaction submission");
+  }
+  return err.message || "Transaction submission failed.";
+}

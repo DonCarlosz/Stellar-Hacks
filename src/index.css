@@ -25,7 +25,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .wrap { max-width: 1360px; margin: 0 auto; padding: 20px 24px 40px; }
 
 /* Top bar */
-.topbar { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--ink); display: flex; align-items: flex-end; gap: 20px; padding: 14px 20px; flex-wrap: wrap; }
+.topbar { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--ink); display: flex; align-items: flex-start; gap: 20px; padding: 14px 20px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; align-self: center; }
 .mark { width: 34px; height: 34px; border: 1.5px solid var(--ink); display: grid; place-items: center; background: var(--ink); }
 .mark svg { display: block; }
@@ -75,7 +75,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .steps .n { font-family: var(--mono); font-size: 11px; color: var(--cobalt); }
 .kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; font-size: 13px; }
 .kv dt { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
-.kv dd { margin: 0; font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
+.kv dd { margin: 0; font-family: var(--mono); font-size: 12.5px; overflow-wrap: break-word; word-break: normal; }
+.kv dd.break-all { word-break: break-all; }
 
 /* XDR inspector strip */
 .xdrwrap { border-top: 0; }
@@ -301,3 +302,16 @@ table.signers { width: 100%; }
   .addsigner { flex-wrap: wrap; }
   .foot { font-size: 10.5px; }
 }
+
+/* Critical debug & UI polish pass */
+.btn-group { display: inline-flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.two { align-items: stretch; }
+.two > .panel { display: flex; flex-direction: column; }
+.two > .panel .xdr.diff { flex: 1; }
+.routes { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+.pbody .recovery-kv { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line2); }
+.pbody .msg + .msg, .pbody .note + .msg { margin-top: 8px; }
+.alert p + p { margin-top: 6px; }
+.sl input[type="number"].invalid, .tol-input.invalid, .code-input.invalid, .issuer-input.invalid { border-color: var(--bad); }
+.signers td.mono { white-space: nowrap; }
+.rcpt-empty { border-top: 1px solid var(--line2); }

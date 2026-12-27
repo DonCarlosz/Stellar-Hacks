@@ -56,7 +56,7 @@ export default function ForensicsDrawer({ verdict: v }) {
       <div className="phead"><h2>Why flagged</h2><span className="meta" id="fAsset">{v.code} · <Verdict value={v.verdict} /></span></div>
       <div className="pbody" id="fBody">
         <dl className="kv kv-forensic">
-          <dt>Issuer</dt><dd className="mono" title={v.issuer || ""}>{v.assetKind === "pool_share" ? "pool " + short(v.poolId) : v.issuer || "native XLM"}</dd>
+          <dt>Issuer</dt><dd className="mono break-all" title={v.issuer || ""}>{v.assetKind === "pool_share" ? "pool " + short(v.poolId) : v.issuer || "native XLM"}</dd>
           <dt>Home domain</dt><dd className="mono">{v.homeDomain || (v.assetKind === "credit" ? "none" : "n/a")}</dd>
           <dt>stellar.toml</dt><dd><span className={t.ok ? "" : "neg"}>{t.ok ? "✓ " : "✗ "}</span>{t.text}</dd>
           <dt>StellarExpert</dt><dd>{blocklistLine(v)}</dd>
