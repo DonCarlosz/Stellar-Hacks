@@ -1,11 +1,11 @@
-# AGENTS.md — Kestrel (Stellar Hacks: Full Orbit)
+# AGENTS.md for Kestrel (Stellar Hacks: Full Orbit)
 
 This file is for two readers:
 
 1. **Antigravity**, the autonomous coding agent that builds Kestrel in this repository.
 2. **Hackathon judges**, who clone the repository and run it. See [Clean-clone run instructions for judges](#clean-clone-run-instructions-for-judges) at the end.
 
-**Project:** Kestrel — pre-sign safety checks for classic Stellar, with three guards: **ClaimBait** (before you claim), **PathAudit** (before you swap) and **SignerCheck** (before you change signers).
+**Project:** Kestrel, pre-sign safety checks for classic Stellar, with three guards: **ClaimBait** (before you claim), **PathAudit** (before you swap) and **SignerCheck** (before you change signers).
 **Deadline:** Tue Dec 29, 2026, 9:00 PM WAT.
 
 ---
@@ -27,7 +27,7 @@ Read all three docs before writing code. If anything conflicts, \`docs/KESTREL-S
 
 1. **Language and runtime:** plain **JavaScript ESM** (\`"type": "module"\`), no TypeScript. **Node 22.12 or newer**.
 2. **Stellar SDK:** \`@stellar/stellar-sdk\` pinned to **\`17.5.0\`**.
-3. **Frontend:** Vite 6, React 19, Tailwind 4, lucide-react — same stack as the owner's \`nchedo\` and \`talvo\`.
+3. **Frontend:** Vite 6, React 19, Tailwind 4, lucide-react, same stack as the owner's \`nchedo\` and \`talvo\`.
 4. **All-Vercel deployment, no Render:**
    - Frontend and backend both on Vercel. Backend = Vercel Serverless Functions \`api/health.js\`, \`api/toml.js\`, \`api/blocklist.js\`.
    - \`vercel.json\` exactly as given in \`docs/KESTREL-SPEC.md\` section 4.1. Never add \`render.yaml\`.
@@ -88,21 +88,61 @@ If you are behind schedule, keep the order but cut stretch goals (such as paste-
 
 ## 5. Clean-clone run instructions for judges
 
-> **Placeholder — finalized on Day 7.** Update the commands, ports and expected output to match the finished project.
+These steps were verified on a fresh clone of `main` on Day 7 (see `docs/BUILD-LOG.md`).
 
-Requirements: **Node 22.12+** and npm. No \`.env\` file and no API keys are needed.
+**Requirements:** Node 22.12 or newer, npm, `git`, and internet access (npm registry, Horizon, StellarExpert, issuer `stellar.toml` files, and Friendbot for the Testnet proof). **No `.env` file, no API keys and no external backend are needed.** Do not create a `.env` file.
 
-\`\`\`bash
+### 1. Clone, install and run
+
+```bash
 git clone https://github.com/DonCarlosz/Stellar-Hacks.git
 cd Stellar-Hacks
 npm install && npm run dev
-\`\`\`
+```
 
-- Open http://localhost:5173. The API is served locally on port 8787 and reached through the Vite proxy at \`/api/*\`.
-- Check the API: \`curl -s http://localhost:5173/api/health\`
-- Run tests: \`npm test\`
-- Reproduce the on-chain proof on testnet: \`npm run demo:testnet\` (creates ephemeral testnet accounts, submits a batch claim, a path payment and a multisig change, and prints the transaction hashes).
-- Secrets check: \`npm run audit:secrets\`
-- Live deployment: _add the Vercel URL on Day 6/7_.
+Expected output includes `API dev server listening on http://localhost:8787` and `VITE ... ready` with `Local: http://localhost:5173/`.
 
-Signing in the browser uses the Freighter wallet on Testnet or Mainnet. Without Freighter, every guard still scans, simulates and builds unsigned XDR, and \`npm run demo:testnet\` provides signed on-chain proof.
+- Open http://localhost:5173. The app starts on **01 ClaimBait**; use the tabs for **02 PathAudit** and **03 SignerCheck**.
+- The local Express API runs on port 8787; the browser reaches it through the Vite proxy at `/api/*`.
+- Check the API: `curl -s http://localhost:5173/api/health` returns JSON with `"ok": true`, `"service": "kestrel"` and `"runtime": "local"`.
+- Try an account: on Mainnet, `GA2CET3JJEEQAKONGB3EGLSKF7HO2VUULUHTFGJLBTSAYVXFWDLINYWH` has pending claimable balances. On Testnet, the `CLAIMANT` and `MULTISIG` quick-pick buttons load the demo accounts from `public/testnet-proof.json`.
+- Stop the dev server with `Ctrl+C`.
+
+### 2. Tests and build (in a second terminal, from the repo root)
+
+```bash
+npm test
+npm run build
+```
+
+Expected: every test passes (`fail 0`), and the build exits 0 and writes `dist/`.
+
+### 3. Reproduce the on-chain Testnet proof
+
+```bash
+npm run demo:testnet
+```
+
+This creates ephemeral Testnet accounts in memory (funded by Friendbot), submits a safe batch claim (ClaimBait), a strict-send path payment (PathAudit) and a safe multisig `setOptions` (SignerCheck), and prints a summary table with the new transaction hashes. The lockout proposal is simulated and deliberately not submitted. Secret keys are never printed or saved. The run rewrites `testnet-proof.json` and `public/testnet-proof.json`.
+
+Verify any printed hash `H`:
+
+```bash
+curl -s https://horizon-testnet.stellar.org/transactions/H | jq .successful
+```
+
+Expected: `true`.
+
+### 4. Secrets check
+
+```bash
+npm run audit:secrets; echo $?
+```
+
+Expected: a clean result and exit code `0`.
+
+### 5. Live deployment
+
+https://kestrel-green-gamma.vercel.app (Vercel, frontend plus `/api/*` serverless functions, no environment variables). `curl -s https://kestrel-green-gamma.vercel.app/api/health` returns `"runtime": "vercel"`.
+
+Signing in the browser uses the Freighter wallet extension on Testnet or Mainnet. Without Freighter, every guard still scans, simulates and builds unsigned XDR, and `npm run demo:testnet` provides signed on-chain proof.

@@ -40,7 +40,7 @@ async function runDemo() {
   const { seed, keys } = await seedTestnet();
 
   // -------------------------------------------------------------------------
-  // Guard 01: ClaimBait — scan claimant, leave spam unclaimed, claim safe USDC
+  // Guard 01: ClaimBait: scan claimant, leave spam unclaimed, claim safe USDC
   // -------------------------------------------------------------------------
   console.log("\n[01 ClaimBait] Scanning claimant pending balances...");
   const claimantAcct = await getAccount(NETWORK, keys.claimant.publicKey());
@@ -87,7 +87,7 @@ async function runDemo() {
   console.log("  Left unclaimed (SPAM):", spamRows.map((r) => r.code).join(", "));
 
   // -------------------------------------------------------------------------
-  // Guard 02: PathAudit — compare small vs large size, execute swap & reconcile
+  // Guard 02: PathAudit: compare small vs large size, execute swap & reconcile
   // -------------------------------------------------------------------------
   console.log("\n[02 PathAudit] Auditing XLM -> USDC routes at small (10 XLM) and large (5,000 XLM) sizes...");
   const sourceAsset = { code: "XLM" };
@@ -134,7 +134,7 @@ async function runDemo() {
   console.log("  Receipt:", receipt.status, "quoted=" + receipt.quoted, "actual=" + receipt.actual, "deltaBps=" + receipt.deltaBps);
 
   // -------------------------------------------------------------------------
-  // Guard 03: SignerCheck — recovery envelope, lockout BLOCKED, safe setOptions
+  // Guard 03: SignerCheck: recovery envelope, lockout BLOCKED, safe setOptions
   // -------------------------------------------------------------------------
   console.log("\n[03 SignerCheck] Reading multisig state, building recovery envelope & testing lockout...");
   const msAcct = await getAccount(NETWORK, keys.multisig.publicKey());
@@ -245,7 +245,7 @@ async function runDemo() {
   console.log("|---|---|---|---|");
   console.log("| 01 ClaimBait | Safe batch claim (USDC; SOL/WHARF left unclaimed) | CONFIRMED | " + claimSub.hash + " |");
   console.log("| 02 PathAudit | Strict-send 10 XLM -> USDC (destMin=" + destMin + ", delta=" + receipt.deltaBps + " bps) | " + receipt.status + " | " + swapSub.hash + " |");
-  console.log("| 03 SignerCheck | Lockout proposal (remove co-signers, high=3) | BLOCKED / not submitted | — |");
+  console.log("| 03 SignerCheck | Lockout proposal (remove co-signers, high=3) | BLOCKED / not submitted | - |");
   console.log("| 03 SignerCheck | Safe setOptions (low threshold 0 -> 1, 2-of-3 signed) | CONFIRMED | " + setOptionsSub.hash + " |");
   console.log("\nWrote testnet-proof.json and public/testnet-proof.json (public data only).");
 }

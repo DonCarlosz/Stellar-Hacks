@@ -1,4 +1,4 @@
-# Kestrel: Pre-Sign Safety Checks for Stellar — Build Specification
+# Kestrel: Pre-Sign Safety Checks for Stellar, Build Specification
 
 **Hackathon:** Stellar Hacks: Full Orbit · **Repo:** [\`DonCarlosz/Stellar-Hacks\`](https://github.com/DonCarlosz/Stellar-Hacks) · **Deadline:** Tue Dec 29, 2026, 9:00 PM WAT
 **Wireframe:** [\`kestrel-wireframe.html\`](./kestrel-wireframe.html) (standalone, offline, sample data) · **Hackathon rules:** [\`STELLAR-HACKS-GUIDE.md\`](./STELLAR-HACKS-GUIDE.md) · **Agent instructions:** [\`../AGENTS.md\`](../AGENTS.md)
@@ -735,7 +735,7 @@ DecodedTx = {
 
 ## 9. Module specs and edge cases
 
-### 9.1 ClaimBait — pre-claim scam check
+### 9.1 ClaimBait: pre-claim scam check
 
 **Scoring signals**
 
@@ -766,7 +766,7 @@ DecodedTx = {
 | Legitimate regulated asset with clawback enabled | A canonical issuer match overrides flag points, as with USDC |
 | Claimable balance for a liquidity pool share | Show as REVIEW "pool share asset, not scored as a token" and do not offer a trustline |
 
-### 9.2 PathAudit — swap route and execution audit
+### 9.2 PathAudit: swap route and execution audit
 
 | Measure | Formula |
 |---|---|
@@ -792,7 +792,7 @@ DecodedTx = {
 | Fee surge | Read \`/fee_stats\` p90 and set the max fee per operation from it |
 | Bad sequence after a retry | Reload the account sequence before rebuilding |
 
-### 9.3 SignerCheck — multisig lockout simulator
+### 9.3 SignerCheck: multisig lockout simulator
 
 | Rule | Detail |
 |---|---|
@@ -894,7 +894,7 @@ All times WAT. Hard deadline **Tue Dec 29, 9:00 PM**. All three guards are built
 
 ---
 
-### Day 1 · Tue Dec 22 — Scaffold and foundations
+### Day 1 · Tue Dec 22: Scaffold and foundations
 
 **Goal:** A running skeleton: Vite + React app shell matching the wireframe layout, \`/api/health\`, \`/api/toml\` and \`/api/blocklist\` working identically on the local Express dev server (and deployable to Vercel), zero-\`.env\` tooling, and core engine module skeletons with passing smoke tests.
 
@@ -947,7 +947,7 @@ All times WAT. Hard deadline **Tue Dec 29, 9:00 PM**. All three guards are built
 
 ---
 
-### Day 2 · Wed Dec 23 — ClaimBait end to end
+### Day 2 · Wed Dec 23: ClaimBait end to end
 
 **Goal:** ClaimBait reads live pending claimable balances for any account, scores each one with traceable reasons, and builds an unsigned safe batch-claim transaction shown in the XDR inspector.
 
@@ -984,7 +984,7 @@ All times WAT. Hard deadline **Tue Dec 29, 9:00 PM**. All three guards are built
 
 ---
 
-### Day 3 · Thu Dec 24 — PathAudit routes and swap building
+### Day 3 · Thu Dec 24: PathAudit routes and swap building
 
 **Goal:** PathAudit compares live Horizon routes for strict-send and strict-receive at the user's exact size, flags thin, absurd and missing routes, picks the best executable route, and builds an unsigned path payment with protective limits.
 
@@ -1019,7 +1019,7 @@ All times WAT. Hard deadline **Tue Dec 29, 9:00 PM**. All three guards are built
 
 ---
 
-### Day 4 · Fri Dec 25 — Receipts and SignerCheck
+### Day 4 · Fri Dec 25: Receipts and SignerCheck
 
 **Goal:** PathAudit records quoted-vs-actual receipts from submitted transactions, and SignerCheck simulates signer/threshold changes, detects lockouts, diffs the \`setOptions\` XDR and builds a pre-signed recovery envelope.
 
@@ -1056,7 +1056,7 @@ All times WAT. Hard deadline **Tue Dec 29, 9:00 PM**. All three guards are built
 
 ---
 
-### Day 5 · Sat Dec 26 — Signing, testnet scripts and XDR inspector
+### Day 5 · Sat Dec 26: Signing, testnet scripts and XDR inspector
 
 **Goal:** Users can sign and submit from the browser with Freighter; the testnet seed and demo scripts create reproducible conditions with ephemeral keys and produce real transaction hashes for all three guards; the XDR inspector works across all guards.
 
@@ -1093,7 +1093,7 @@ All times WAT. Hard deadline **Tue Dec 29, 9:00 PM**. All three guards are built
 
 ---
 
-### Day 6 · Sun Dec 27 — Edge cases, tests, polish, Vercel deploy
+### Day 6 · Sun Dec 27: Edge cases, tests, polish, Vercel deploy
 
 **Goal:** All edge cases from section 9 handled, full test suite green, UI polished to match the wireframe, app deployed on Vercel with working \`/api/*\`, mobile layout usable.
 
@@ -1130,7 +1130,7 @@ All times WAT. Hard deadline **Tue Dec 29, 9:00 PM**. All three guards are built
 
 ---
 
-### Day 7 · Mon Dec 28 — Clean-clone test and submission docs
+### Day 7 · Mon Dec 28: Clean-clone test and submission docs
 
 **Goal:** A judge can clone the repo and run everything from \`AGENTS.md\` alone; README is complete with screenshots and real testnet hashes; final proof regenerated.
 

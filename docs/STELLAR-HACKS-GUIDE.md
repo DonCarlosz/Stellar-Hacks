@@ -1,4 +1,4 @@
-# Stellar Hacks: Full Orbit — Hackathon Guide
+# Stellar Hacks: Full Orbit: Hackathon Guide
 
 Everything needed to plan, build and submit an entry to **Stellar Hacks: Full Orbit**, the last Stellar Hacks of 2026.
 All times are **WAT (West Africa Time, UTC+1)**. Compiled Tue Dec 22, 2026 from the official DoraHacks pages listed at the end. If anything here conflicts with the live DoraHacks page, the live page wins.

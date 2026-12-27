@@ -1,12 +1,12 @@
 import { explorerTxUrl } from "../core/networks.js";
 
 function trim(a) {
-  if (a === null || a === undefined) return "—";
+  if (a === null || a === undefined) return "-";
   return String(a).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 }
 
 function fmt(a) {
-  if (a === null || a === undefined) return "—";
+  if (a === null || a === undefined) return "-";
   const t = trim(a);
   const [w, f] = t.split(".");
   const n = Number(w);
@@ -41,13 +41,13 @@ export default function ReceiptTable({ receipts, network }) {
               <tr key={r.hash} data-receipt={r.hash} data-status={r.status}>
                 <td className="mono">{r.n}</td>
                 <td>{r.network || network}</td>
-                <td className="mono">{r.mode === "receive" ? "strict-receive" : r.mode === "send" ? "strict-send" : "—"}</td>
+                <td className="mono">{r.mode === "receive" ? "strict-receive" : r.mode === "send" ? "strict-send" : "-"}</td>
                 <td className="num">{fmt(r.size)}</td>
-                <td className="mono">{r.route || "—"}</td>
+                <td className="mono">{r.route || "-"}</td>
                 <td className="num" data-receipt-quoted>{fmt(r.quoted)}</td>
-                <td className="num" data-receipt-actual>{r.actual === null || r.actual === undefined ? "—" : fmt(r.actual)}</td>
+                <td className="num" data-receipt-actual>{r.actual === null || r.actual === undefined ? "-" : fmt(r.actual)}</td>
                 <td className={"num" + (r.deltaBps !== null && r.deltaBps !== undefined && r.deltaBps < 0 ? " neg" : "")} data-receipt-delta>
-                  {r.deltaBps === null || r.deltaBps === undefined ? "—" : (r.deltaBps > 0 ? "+" : "") + r.deltaBps}
+                  {r.deltaBps === null || r.deltaBps === undefined ? "-" : (r.deltaBps > 0 ? "+" : "") + r.deltaBps}
                 </td>
                 <td><StatusTag status={r.status} /></td>
                 <td className="mono">

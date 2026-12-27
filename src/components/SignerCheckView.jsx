@@ -421,7 +421,7 @@ export default function SignerCheckView({ network, account, onUseAccount, wallet
               </pre>
               <div className="actionbar">
                 <div className="stats">
-                  <span>Verdict <b data-stat="verdict">{sim && !sim.error ? sim.verdict : "—"}</b></span>
+                  <span>Verdict <b data-stat="verdict">{sim && !sim.error ? sim.verdict : "-"}</b></span>
                   <span>Signing <b data-stat="signing">{canBuildProposal ? "allowed" : "blocked"}</b></span>
                 </div>
                 <div className="actions">

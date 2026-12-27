@@ -34,7 +34,7 @@ export default function PermissionMatrix({ before, after, thresholdsBefore, thre
             </tr>
           ))}
           <tr data-level="total">
-            <td>Total usable signer weight</td><td className="mono">—</td>
+            <td>Total usable signer weight</td><td className="mono">-</td>
             <td className="mono" data-total="before">{before.totalWeight}</td>
             <td className="mono" data-total="after">{after.totalWeight}</td>
           </tr>

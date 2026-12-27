@@ -168,7 +168,7 @@ function makeWalletError(code, message) {
 
 /**
  * Verify Freighter availability and network match, then sign an unsigned XDR.
- * Never submits — useful for offline recovery envelopes as well as before submit.
+ * Never submits: useful for offline recovery envelopes as well as before submit.
  */
 export async function signWithFreighter({ xdr, network, address }, api = freighterApi) {
   if (!xdr) throw makeWalletError("NO_XDR", "No unsigned XDR to sign.");

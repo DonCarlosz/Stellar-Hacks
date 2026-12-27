@@ -25,7 +25,7 @@ function trim(a) {
 }
 
 function fmt(a) {
-  if (a === null || a === undefined) return "—";
+  if (a === null || a === undefined) return "-";
   const [w, f] = String(a).split(".");
   return Number(w).toLocaleString("en-US") + (f !== undefined ? "." + f : "");
 }
@@ -408,7 +408,7 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
                       <tr key={r.id} data-verdict={r.verdict}>
                         <td className="mono">{i + 1}</td><td>{r.name}</td><td className="mono">{r.pathLabel}</td>
                         <td className="num">{fmt(r.sourceAmount)}</td><td className="num">{fmt(r.destinationAmount)}</td>
-                        <td className="num">{r.effectiveRate ? trim(r.effectiveRate) : "—"}</td>
+                        <td className="num">{r.effectiveRate ? trim(r.effectiveRate) : "-"}</td>
                         <td className="num">{r.impactPct === null ? "n/a" : r.impactPct + "%"}</td>
                         <td><Verdict value={r.verdict} /></td>
                       </tr>
@@ -432,8 +432,8 @@ export default function PathAuditView({ network, account, wallet, walletMismatch
         <div className="actionbar">
           <div className="stats" data-summary="path">
             <span>Chosen route: <b data-stat="chosen">{chosen ? chosen.name + " (" + chosen.pathLabel + ")" : "none executable"}</b></span>
-            <span>Quoted: <b data-stat="quoted">{quoted ? fmt(quoted) + " " + (mode === "send" ? dstCode : srcCode) : "—"}</b></span>
-            <span data-limit-label={limitName}>{limitName}: <b data-stat="limit">{limit ? fmt(limit) : "—"}</b></span>
+            <span>Quoted: <b data-stat="quoted">{quoted ? fmt(quoted) + " " + (mode === "send" ? dstCode : srcCode) : "-"}</b></span>
+            <span data-limit-label={limitName}>{limitName}: <b data-stat="limit">{limit ? fmt(limit) : "-"}</b></span>
             <span className="mono mutedtext">Limit set {tolBps / 100}% from audited quote</span>
             {scan.status === "ok" ? <span>Fee/op <b>{scan.feeStroops}</b> stroops (p90)</span> : null}
           </div>

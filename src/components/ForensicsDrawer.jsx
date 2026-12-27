@@ -1,7 +1,7 @@
 import Verdict from "./Verdict.jsx";
 
 function short(a) {
-  return a ? a.slice(0, 8) + "…" + a.slice(-6) : "—";
+  return a ? a.slice(0, 8) + "…" + a.slice(-6) : "-";
 }
 
 function tomlLine(v) {

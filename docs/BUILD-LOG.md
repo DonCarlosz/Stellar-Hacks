@@ -2,7 +2,7 @@
 
 Per-day record of every verification command and its result (PASS / FAIL / BLOCKED), as required by [`AGENTS.md`](../AGENTS.md).
 
-## Day 1 · Tue Dec 22, 2026 — Scaffold and foundations
+## Day 1 · Tue Dec 22, 2026: Scaffold and foundations
 
 Environment: Node `v24.24.0`, npm `11.21.2`. Run by the Grok Bot executor.
 
@@ -39,7 +39,7 @@ Environment: Node `v24.24.0`, npm `11.21.2`. Run by the Grok Bot executor.
 - `scripts/audit-secrets.js` also fails if any `.env*` file exists untracked in the working tree, and if `render.yaml` exists.
 - Core engines: `src/core/horizon.js` is fully implemented; `claimbait.js`, `pathaudit.js`, `signercheck.js` and `xdr.js` export every function in spec section 8. Helpers are implemented (`normalizeBalanceId`, `toStroops`, `fromStroops`, `midRate`, `readSignerState`, `decodeTx`); the remaining functions throw `"not implemented: <name> (Day N)"` until their scheduled day.
 
-## Day 2 · Tue Dec 22, 2026 — ClaimBait end to end
+## Day 2 · Tue Dec 22, 2026: ClaimBait end to end
 
 Environment: Node `v24.24.0`. Run by the Grok Bot executor (ahead of the Wed Dec 23 slot).
 
@@ -69,7 +69,7 @@ Environment: Node `v24.24.0`. Run by the Grok Bot executor (ahead of the Wed Dec
 - The browser logs a "Failed to load resource: 404" console message for Horizon requests that legitimately return 404 (unfunded account, issuer account not found). These are expected network responses handled by the app, not app errors; no page errors occurred.
 - `src/lib/claimbaitScan.js` (not in the Day 2 file list) orchestrates the live reads (Horizon, `/api/toml`, `/api/blocklist`) so `src/core/claimbait.js` stays pure. `describeTx` was implemented on Day 2 because the Day 2 file list includes it.
 
-## Day 3 · Tue Dec 22, 2026 — PathAudit routes and swap building
+## Day 3 · Tue Dec 22, 2026: PathAudit routes and swap building
 
 Environment: Node `v24.24.0`. Run by the Grok Bot executor (ahead of the Thu Dec 24 slot).
 
@@ -81,7 +81,7 @@ Environment: Node `v24.24.0`. Run by the Grok Bot executor (ahead of the Thu Dec
 | 3.4 | UI: PathAudit, strict-send, 100 XLM → USDC | route table lists live routes with path, output, impact and verdict; one route marked BEST | headless Chrome, live mainnet: 3 route cards and a table (#, ROUTE, PATH, XLM IN, USDC OUT, RATE, IMPACT VS MID, VERDICT): Horizon best path · direct 11.0996054 USDC, impact 0.03%, BEST; SDEX order book 11.0961, 0.06–0.07%, EXECUTABLE; AMM pool 11.0882382, 0.13%, EXECUTABLE. Banner "LIQUIDITY OK". destMin 10.9886093 (1% below quote). With account `GA222A4L…MIFY` (has USDC trustline) Build swap XDR produced UNSIGNED `pathPaymentStrictSend sendAmount=100.0000000 XLM destMin=10.9886093`, 180 s window, signatures 0. With account `GA2CET3J…LINYWH` (no USDC trustline) building was blocked until "Add changeTrust" was ticked; the XDR then had `changeTrust` + `pathPaymentStrictSend` | PASS |
 | 3.5 | UI: switch to strict-receive and enter 10 USDC | routes show required source amounts; limits label shows `sendMax` | switched to STRICT-RECEIVE (presets become 10 / 300 / 1,000), amount 10: cards show "XLM in" (90.0932921 BEST, 90.1192445, 90.1855179) and the ABSURD XLM → SGB → AQUA → USDC route at 33.1110975 XLM in (impact −63.23%) with the red "FAKE / THIN LIQUIDITY" banner; summary label `sendMax: 90.9942251`; built XDR `pathPaymentStrictReceive destAmount=10.0000000 USDC sendMax=90.9942251 XLM`; tolerance 2% → sendMax 91.8951580 | PASS |
 | 3.6 | UI: presets 100 / 3,000 / 10,000 | route list refreshes for each size; banners reflect computed results | 3,000 → 332.7620377 / 332.5009054 / 332.4875263 USDC, LIQUIDITY OK; 10,000 → 1,108.8071372 / 1,107.3786667 / 1,107.1614448 USDC, LIQUIDITY OK; 100 → refreshed again. Extra: 300,000 XLM → warning banner "THIN LIQUIDITY", SDEX order book THIN (partial fill, book covers ~72.7%) | PASS |
-| 3.7 | UI: choose a pair with no route (e.g. an obscure asset with no liquidity) | "no route" message shown, build/sign disabled | XLM → ZZZZ:`GA5BUT4S…4RN`: red banner "NO ROUTE — No route found for this size…", "No routes to compare for 100 XLM (XLM → ZZZZ) on mainnet.", chosen route "none executable", Build swap XDR and Execute disabled, inspector notes no executable route. Invalid amount "abc" → "Amount must be a positive number with up to 7 decimals"; bad issuer → invalid issuer message | PASS |
+| 3.7 | UI: choose a pair with no route (e.g. an obscure asset with no liquidity) | "no route" message shown, build/sign disabled | XLM → ZZZZ:`GA5BUT4S…4RN`: red banner "NO ROUTE: No route found for this size…", "No routes to compare for 100 XLM (XLM → ZZZZ) on mainnet.", chosen route "none executable", Build swap XDR and Execute disabled, inspector notes no executable route. Invalid amount "abc" → "Amount must be a positive number with up to 7 decimals"; bad issuer → invalid issuer message | PASS |
 | 3.8 | `npm test` and `npm run build` | all pass | 79 tests, 79 pass, 0 fail; build exit 0 | PASS |
 | 3.9 | `npm run audit:secrets` | exit 0 | `audit-secrets: clean…`, exit 0; no `.env*` or `render.yaml` | PASS |
 
@@ -102,7 +102,7 @@ UI: headless Chrome at 1440×900, zero console errors and zero page errors acros
 - "Execute & record audit receipt" and the receipts ledger stay disabled/placeholder until Days 4–5 (receipts, signing).
 - Account sequence is reloaded from Horizon right before building the swap XDR.
 
-## Day 4 · Tue Dec 22, 2026 — PathAudit receipts and SignerCheck
+## Day 4 · Tue Dec 22, 2026: PathAudit receipts and SignerCheck
 
 Environment: Node `v24.24.0`. Run by the Grok Bot executor (ahead of the Fri Dec 25 slot).
 
@@ -134,7 +134,7 @@ UI: headless Chrome at 1440×900. Zero console errors and zero page errors acros
 
 ---
 
-## Day 5 · 2026-12-22 — Signing, testnet scripts and XDR inspector
+## Day 5 · 2026-12-22: Signing, testnet scripts and XDR inspector
 
 | # | Command / check | Expected | Actual | Result |
 |---|---|---|---|---|
@@ -156,7 +156,7 @@ UI: headless Chrome at 1440×900. Zero console errors and zero page errors acros
 - `describeTx` now reflects signed envelopes (`> signed (N signatures)`) so offline-signed recovery envelopes display accurate status in `XdrInspector`.
 - `scripts/seed-testnet.mjs` and `scripts/demo-testnet.mjs` write both root `testnet-proof.json` and `public/testnet-proof.json` (public keys/hashes only) so Vite serves the seeded Testnet demo accounts for the `CLAIMANT` and `MULTISIG` quick-pick buttons in `TopBar`.
 
-## Day 6 · Tue Dec 22, 2026 — Edge cases, Horizon retry handling, 375px mobile polish, Vercel config
+## Day 6 · Tue Dec 22, 2026: Edge cases, Horizon retry handling, 375px mobile polish, Vercel config
 
 Environment: Node `v24.24.0`. Run by the Grok Bot executor (ahead of the Sun Dec 27 slot). Local deliverables only; the live Vercel checks wait for the owner to connect the repo.
 

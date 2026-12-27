@@ -575,7 +575,7 @@
       return '<div class="route'+(isBest?' best':(!ok?' rej':''))+'">' +
         '<div class="top"><span class="nm">'+esc(x.name)+'</span>'+badge(v)+'</div>' +
         '<div class="pth">'+esc(x.path)+'</div>' +
-        '<div class="big">'+(x.out>0?fmt(x.out,2):"—")+' <small>'+(send?"USDC out":"XLM in")+'</small></div>' +
+        '<div class="big">'+(x.out>0?fmt(x.out,2):"-")+' <small>'+(send?"USDC out":"XLM in")+'</small></div>' +
         '<div class="imp"><span>Price impact vs mid</span><span class="mono">'+(x.out>0?fmt(x.impact,2)+"%":"n/a")+'</span></div>' +
         '<div class="meter"><i class="'+mcls+'" style="width:'+w+'%"></i></div>' +
         (x.warn ? '<div class="note">'+esc(x.warn)+'</div>' : '') +
@@ -690,7 +690,7 @@
     ];
     $("matrix").innerHTML = rows.map(function(x){
       return '<tr><td>'+x[0]+'</td><td class="mono">'+x[1]+'</td><td>'+badge(x[2]?"OK":"BLOCKED")+'</td><td>'+badge(x[3]?"OK":"BLOCKED")+'</td></tr>';
-    }).join("") + '<tr><td>Total usable signer weight</td><td class="mono">—</td><td class="mono">'+r.c.total+'</td><td class="mono">'+r.p.total+'</td></tr>';
+    }).join("") + '<tr><td>Total usable signer weight</td><td class="mono">-</td><td class="mono">'+r.c.total+'</td><td class="mono">'+r.p.total+'</td></tr>';
 
     var names = [["masterWeight","master"],["signer A","a"],["signer B","b"],["lowThreshold","low"],["medThreshold","med"],["highThreshold","high"]];
     var D = ['<span class="m">  field          current   proposed</span>'];
